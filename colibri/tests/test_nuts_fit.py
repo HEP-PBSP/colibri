@@ -314,10 +314,7 @@ def test_nuts_recovers_truncated_normal(
     # Fitting itself does not write files.
     assert not (tmp_path / "blackjax_logs").exists()
 
-    with (
-        patch("colibri.blackjax_fit.rank", 0),
-        patch("colibri.blackjax_fit.write_replicas") as write_replicas,
-    ):
+    with (patch("colibri.blackjax_fit.write_replicas") as write_replicas,):
         run_blackjax_fit(
             result,
             tmp_path,
@@ -529,9 +526,8 @@ def test_nuts_warns_for_insufficient_draws_and_nonconvergence(
     )
 
 
-@pytest.mark.parametrize("rank", [0, 1])
 @pytest.mark.parametrize("sampler_plot", [False, True])
-def test_run_nuts_fit_exports_on_primary_rank(tmp_path, rank, sampler_plot):
+def test_run_nuts_fit_exports_results(tmp_path, sampler_plot):
     model = SimpleNamespace()
     log_dir = tmp_path / "nuts_logs"
     settings = {"algorithm": "nuts", "log_dir": log_dir, "sampler_plot": sampler_plot}
@@ -542,7 +538,6 @@ def test_run_nuts_fit_exports_on_primary_rank(tmp_path, rank, sampler_plot):
     )
 
     with (
-        patch("colibri.blackjax_fit.rank", rank),
         patch("colibri.blackjax_samplers.nuts.export_logs") as export_logs,
         patch("colibri.blackjax_fit.export_bayes_results") as export_results,
         patch("colibri.blackjax_fit.plot_bayes_plots") as plot,
@@ -550,13 +545,9 @@ def test_run_nuts_fit_exports_on_primary_rank(tmp_path, rank, sampler_plot):
     ):
         run_blackjax_fit(fit, tmp_path, model)
 
-    if rank == 0:
-        export_logs.assert_called_once_with(fit, log_dir)
-        export_results.assert_called_once_with(fit, tmp_path, "nuts_result")
-    else:
-        export_logs.assert_not_called()
-        export_results.assert_not_called()
-    if rank == 0 and sampler_plot:
+    export_logs.assert_called_once_with(fit, log_dir)
+    export_results.assert_called_once_with(fit, tmp_path, "nuts_result")
+    if sampler_plot:
         plot.assert_called_once_with(fit, tmp_path, str(log_dir.resolve()))
     else:
         plot.assert_not_called()

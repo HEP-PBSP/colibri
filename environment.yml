@@ -5,10 +5,8 @@ channels:
 
 dependencies:
   - python >= 3.11,<3.14
-  - mpich
   - lhapdf
   - pandoc
-  - mpi4py
   - ultranest
   - pip
   - pip:

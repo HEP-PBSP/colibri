@@ -16,15 +16,10 @@ import numpy as np
 import ultranest
 import ultranest.popstepsampler as popstepsampler
 import ultranest.stepsampler as ustepsampler
-from mpi4py import MPI
 
 from colibri.core import UltranestFit
 from colibri.export_results import export_bayes_results, write_replicas
 from colibri.utils import resample_from_ns_posterior
-
-comm = MPI.COMM_WORLD
-rank = comm.Get_rank()
-size = comm.Get_size()
 
 log = logging.getLogger(__name__)
 
@@ -108,82 +103,67 @@ def ultranest_fit(
     ultranest_result = sampler.run(**ultranest_settings["Run_settings"])
     t1 = time.time()
 
-    if rank == 0:
-        log.info("ULTRANEST RUNNING TIME: %f s" % (t1 - t0))
+    log.info("ULTRANEST RUNNING TIME: %f s" % (t1 - t0))
 
     n_posterior_samples = ultranest_settings["n_posterior_samples"]
 
-    # Initialize fit_result to avoid UnboundLocalError
-    fit_result = None
-
-    # The following block is only executed by the master process
-    if rank == 0:
-        if n_posterior_samples > ultranest_result["samples"].shape[0]:
-            n_posterior_samples = ultranest_result["samples"].shape[0]
-            log.warning(
-                f"The chosen number of posterior samples exceeds the number of posterior"
-                "samples computed by ultranest. Setting the number of resampled posterior"
-                f"samples to {n_posterior_samples}"
-            )
-
-        resampled_posterior = resample_from_ns_posterior(
-            ultranest_result["samples"],
-            n_posterior_samples,
-            ultranest_settings["posterior_resampling_seed"],
+    if n_posterior_samples > ultranest_result["samples"].shape[0]:
+        n_posterior_samples = ultranest_result["samples"].shape[0]
+        log.warning(
+            f"The chosen number of posterior samples exceeds the number of posterior"
+            "samples computed by ultranest. Setting the number of resampled posterior"
+            f"samples to {n_posterior_samples}"
         )
 
-        if ultranest_settings["sampler_plot"]:
-            log.info("Plotting sampler plots")
-            # Store run plots to ultranest_logs folder (within output_path folder)
-            sampler.plot()
+    resampled_posterior = resample_from_ns_posterior(
+        ultranest_result["samples"],
+        n_posterior_samples,
+        ultranest_settings["posterior_resampling_seed"],
+    )
 
-        # Get the full samples
-        full_samples = ultranest_result["samples"]
+    if ultranest_settings["sampler_plot"]:
+        log.info("Plotting sampler plots")
+        # Store run plots to ultranest_logs folder (within output_path folder)
+        sampler.plot()
 
-        # number of data points
-        ndata = log_likelihood.ndata
+    # Get the full samples
+    full_samples = ultranest_result["samples"]
 
-        # Compute bayesian metrics
-        min_chi2 = -2 * ultranest_result["maximum_likelihood"]["logl"]
+    # number of data points
+    ndata = log_likelihood.ndata
 
-        # the log_likelihood function here should never be vectorized as the samples do not come in batches
-        if ultranest_settings["ReactiveNS_settings"]["vectorized"]:
-            avg_chi2 = jnp.array([-2 * log_likelihood(full_samples)]).mean()
-        else:
-            avg_chi2 = jnp.array(
-                [
-                    -2 * log_likelihood(jnp.array(sample)).item()
-                    for sample in full_samples
-                ]
-            ).mean()
-        Cb = avg_chi2 - min_chi2
+    # Compute bayesian metrics
+    min_chi2 = -2 * ultranest_result["maximum_likelihood"]["logl"]
 
-        # reduced chi2
-        avg_chi2_red = avg_chi2 / ndata
-        min_chi2_red = min_chi2 / ndata
+    # the log_likelihood function here should never be vectorized as the samples do not come in batches
+    if ultranest_settings["ReactiveNS_settings"]["vectorized"]:
+        avg_chi2 = jnp.array([-2 * log_likelihood(full_samples)]).mean()
+    else:
+        avg_chi2 = jnp.array(
+            [-2 * log_likelihood(jnp.array(sample)).item() for sample in full_samples]
+        ).mean()
+    Cb = avg_chi2 - min_chi2
 
-        fit_result = UltranestFit(
-            ultranest_specs=ultranest_settings,
-            ultranest_result=ultranest_result,
-            param_names=parameters,
-            resampled_posterior=resampled_posterior,
-            full_posterior_samples=full_samples,
-            ndata=ndata,
-            bayesian_metrics={
-                "bayes_complexity": Cb,
-                "avg_chi2": avg_chi2,
-                "avg_chi2_reduced": avg_chi2_red,
-                "min_chi2": min_chi2,
-                "min_chi2_reduced": min_chi2_red,
-                "logz": ultranest_result["logz"],
-            },
-        )
+    # reduced chi2
+    avg_chi2_red = avg_chi2 / ndata
+    min_chi2_red = min_chi2 / ndata
 
-    # Synchronize to ensure all processes have finished
-    comm.Barrier()
-
-    # Broadcast the result to all processes
-    fit_result = comm.bcast(fit_result, root=0)
+    fit_result = UltranestFit(
+        ultranest_specs=ultranest_settings,
+        ultranest_result=ultranest_result,
+        param_names=parameters,
+        resampled_posterior=resampled_posterior,
+        full_posterior_samples=full_samples,
+        ndata=ndata,
+        bayesian_metrics={
+            "bayes_complexity": Cb,
+            "avg_chi2": avg_chi2,
+            "avg_chi2_reduced": avg_chi2_red,
+            "min_chi2": min_chi2,
+            "min_chi2_reduced": min_chi2_red,
+            "logz": ultranest_result["logz"],
+        },
+    )
 
     return fit_result
 
@@ -204,7 +184,6 @@ def run_ultranest_fit(ultranest_fit, output_path, pdf_model, Q0):
         The scale at which to export the PDFs.
     """
 
-    if rank == 0:
-        export_bayes_results(ultranest_fit, output_path, "ns_result")
+    export_bayes_results(ultranest_fit, output_path, "ns_result")
 
     write_replicas(ultranest_fit, output_path, pdf_model, Q0)

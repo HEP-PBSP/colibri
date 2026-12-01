@@ -17,14 +17,10 @@ from colibri import commondata_utils
 from colibri import covmats as colibri_covmats
 from colibri.constants import FLAVOUR_TO_ID_MAPPING
 from colibri.core import IntegrabilitySettings, PriorSettings
-from mpi4py import MPI
 from reportengine.configparser import ConfigError, explicit_node
 from validphys import covmats
 from validphys.config import Config, Environment
 from validphys.fkparser import load_fktable
-
-comm = MPI.COMM_WORLD
-rank = comm.Get_rank()
 
 log = logging.getLogger(__name__)
 
@@ -62,46 +58,43 @@ class Environment(Environment):
         }
 
     def init_output(self):
-        # Only master process creates the output folder
-        if rank == 0:
-            if self.output_path and self.output_path.is_dir():
-                log.warning(
-                    "Output folder exists: %s Overwriting contents" % self.output_path
-                )
-            else:
-                try:
-                    self.output_path.mkdir()
-                except OSError as e:
-                    raise EnvironmentError_(e) from e
+        # Create the output folder
+        if self.output_path and self.output_path.is_dir():
+            log.warning(
+                "Output folder exists: %s Overwriting contents" % self.output_path
+            )
+        else:
+            try:
+                self.output_path.mkdir()
+            except OSError as e:
+                raise EnvironmentError_(e) from e
 
         self.input_folder = self.output_path / "input"
 
-        # Only master process creates the input folder and the root filter.yml file
-        if rank == 0:
-            self.input_folder.mkdir(exist_ok=True)
-            if self.config_yml:
-                try:
-                    shutil.copy2(self.config_yml, self.input_folder / "runcard.yaml")
-                    shutil.copy2(self.config_yml, self.output_path / "filter.yml")
-                except shutil.SameFileError:
-                    pass
+        # Create the input folder and the root filter.yml file
+        self.input_folder.mkdir(exist_ok=True)
+        if self.config_yml:
+            try:
+                shutil.copy2(self.config_yml, self.input_folder / "runcard.yaml")
+                shutil.copy2(self.config_yml, self.output_path / "filter.yml")
+            except shutil.SameFileError:
+                pass
 
-                # Record a compatibility checksum, not a security guarantee.
-                output_filename = self.output_path / "md5"
-                with open(self.output_path / "filter.yml", "rb") as f:
-                    hash_md5 = hashlib.md5(f.read(), usedforsecurity=False).hexdigest()
-                with open(output_filename, "w") as g:
-                    g.write(hash_md5)
+            # Record a compatibility checksum, not a security guarantee.
+            output_filename = self.output_path / "md5"
+            with open(self.output_path / "filter.yml", "rb") as f:
+                hash_md5 = hashlib.md5(f.read(), usedforsecurity=False).hexdigest()
+            with open(output_filename, "w") as g:
+                g.write(hash_md5)
 
-                log.info(f"md5 {hash_md5} stored in {output_filename}")
+            log.info(f"md5 {hash_md5} stored in {output_filename}")
 
-        # only master process creates the figures and tables folders
-        if rank == 0:
-            self.figure_folder = self.output_path / "figures"
-            self.figure_folder.mkdir(exist_ok=True)
+        # Create the figures and tables folders
+        self.figure_folder = self.output_path / "figures"
+        self.figure_folder.mkdir(exist_ok=True)
 
-            self.table_folder = self.output_path / "tables"
-            self.table_folder.mkdir(exist_ok=True)
+        self.table_folder = self.output_path / "tables"
+        self.table_folder.mkdir(exist_ok=True)
 
 
 class colibriConfig(Config):
