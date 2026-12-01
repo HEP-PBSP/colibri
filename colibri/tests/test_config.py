@@ -598,6 +598,56 @@ def test_parse_integrability_settings_empty():
     }  # Default
 
 
+def test_produce_penalty_settings_fallbacks_switch_penalties_off():
+    """
+    The production rules used when the runcard has no penalty settings
+    return the parser defaults, i.e. both penalties switched off.
+    """
+    pos_settings = BASE_CONFIG.produce_positivity_penalty_settings()
+    assert pos_settings == BASE_CONFIG.parse_positivity_penalty_settings({})
+    assert pos_settings["positivity_penalty"] is False
+
+    integ_settings = BASE_CONFIG.produce_integrability_settings()
+    assert integ_settings == BASE_CONFIG.parse_integrability_settings({})
+    assert integ_settings.integrability is False
+
+
+def test_produce_posdatasets_is_optional():
+    """
+    No `positivity` key gives no positivity datasets, while a `positivity`
+    key is handled as in validphys.
+    """
+    assert BASE_CONFIG.produce_posdatasets() == []
+
+    posdatasets = ["posdataset"]
+    assert BASE_CONFIG.produce_posdatasets({"posdatasets": posdatasets}) == posdatasets
+
+    with pytest.raises(ConfigError, match="Failed to get 'posdatasets'"):
+        BASE_CONFIG.produce_posdatasets({})
+
+
+def test_penalty_settings_resolve_with_and_without_runcard_keys():
+    """
+    Through the reportengine graph, the penalty settings resolve to the
+    fallbacks when the keys are absent and to the runcard values otherwise.
+    """
+    from colibri.api import API
+
+    assert API.positivity_penalty_settings()["positivity_penalty"] is False
+    assert API.integrability_settings().integrability is False
+    assert API.posdatasets() == []
+
+    pos_settings = API.positivity_penalty_settings(
+        positivity_penalty_settings={"positivity_penalty": True}
+    )
+    assert pos_settings["positivity_penalty"] is True
+
+    integ_settings = API.integrability_settings(
+        integrability_settings={"integrability": True}
+    )
+    assert integ_settings.integrability is True
+
+
 def test_parse_closure_test_pdf_colibri_model():
     # test for colibri_model input
     closure_test_pdf = "colibri_model"
