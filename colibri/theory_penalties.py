@@ -130,6 +130,11 @@ def make_penalty_posdata(posdatasets, FIT_XGRID, flavour_indices=None):
         )
 
     def pos_penalties(pdf, alpha, lambda_positivity, fast_kernel_arrays):
+        if not predictions:
+            raise ValueError(
+                "positivity_penalty is enabled but the runcard defines no "
+                "positivity datasets: add them under `positivity: posdatasets:`."
+            )
         return jnp.concatenate(
             [
                 f(pdf, alpha, lambda_positivity, fk_dataset)

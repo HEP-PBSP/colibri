@@ -485,6 +485,33 @@ class colibriConfig(Config):
 
         return IntegrabilitySettings(**integrability_settings)
 
+    # The three production rules below are fallbacks: reportengine only uses a
+    # production rule when the key is absent from the runcard, so they make the
+    # positivity and integrability constraints optional.
+
+    def produce_positivity_penalty_settings(self):
+        """
+        Default positivity_penalty_settings (penalty switched off), used when
+        the runcard does not define them.
+        """
+        return self.parse_positivity_penalty_settings({})
+
+    def produce_integrability_settings(self):
+        """
+        Default integrability_settings (penalty switched off), used when the
+        runcard does not define them.
+        """
+        return self.parse_integrability_settings({})
+
+    def produce_posdatasets(self, positivity=None):
+        """
+        Same as validphys, but a runcard without a `positivity` key is allowed
+        and gives no positivity datasets.
+        """
+        if positivity is None:
+            return []
+        return super().produce_posdatasets(positivity)
+
     def parse_prior_settings(self, settings):
         """
         Parses the prior_settings namespace from the runcard,
