@@ -326,6 +326,56 @@ def test_ultranest_fit_with_sampler_plot(mock_sampler_class, pos_penalty):
     assert isinstance(fit_result.ultranest_result, dict)
 
 
+@patch("ultranest.ReactiveNestedSampler")
+def test_ultranest_fit_caps_n_posterior_samples(mock_sampler_class, caplog):
+    """Requesting more posterior samples than ultranest returns caps the resampling."""
+    settings = copy.deepcopy(ultranest_settings)
+    settings["n_posterior_samples"] = 50
+    settings["popstepsampler"] = False
+
+    _pred_data = lambda *args: jnp.array([0.0])
+    forward_map = FKTableForwardMap(
+        _pred_data,
+        pdf_model=MOCK_PDF_MODEL,
+        pdf_grid_func=MOCK_PDF_MODEL.grid_values_func(TEST_XGRID),
+    )
+    mock_log_likelihood = LogLikelihood(
+        MOCK_CENTRAL_COVMAT_INDEX,
+        MOCK_PDF_MODEL,
+        forward_map,
+        TEST_FK_ARRAYS,
+        TEST_POS_FK_ARRAYS,
+        MOCK_PENALTY_POSDATA,
+        positivity_penalty_settings={
+            "positivity_penalty": False,
+            "alpha": 1e-7,
+            "lambda_positivity": 1000,
+        },
+        integrability_penalty=integrability_penalty,
+    )
+
+    n_ultranest_samples = 20
+    mock_sampler_class.return_value.run.return_value = {
+        "samples": jnp.ones((n_ultranest_samples, 2)),
+        "maximum_likelihood": {"logl": -0.05},
+        "logz": 7.0,
+    }
+
+    with caplog.at_level("WARNING", logger="colibri.ultranest_fit"):
+        fit_result = ultranest_fit(
+            forward_map,
+            bayesian_prior,
+            settings,
+            mock_log_likelihood,
+        )
+
+    assert fit_result.resampled_posterior.shape == (
+        n_ultranest_samples,
+        len(MOCK_PDF_MODEL.param_names),
+    )
+    assert "exceeds the number of posterior" in caplog.text
+
+
 @patch("colibri.export_results.write_exportgrid")
 def test_run_ultranest_fit(mock_write_exportgrid, tmp_path):
 
