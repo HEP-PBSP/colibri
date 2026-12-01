@@ -23,6 +23,7 @@ from colibri.tests.conftest import (
 )
 from colibri.theory_penalties import (
     integrability_penalty,
+    make_penalty_posdata,
     make_penalty_posdataset,
     positivity_fast_kernel_arrays,
 )
@@ -71,6 +72,18 @@ def test_make_penalty_posdata():
     )
 
     assert callable(penalty_posdata)
+
+
+def test_make_penalty_posdata_without_posdatasets():
+    """
+    Without positivity datasets the penalty can still be built (it is not
+    used when the positivity penalty is off), but evaluating it fails with
+    a clear error.
+    """
+    penalty_posdata = make_penalty_posdata([], FIT_XGRID=jnp.array([0.1, 0.5]))
+
+    with pytest.raises(ValueError, match="no positivity datasets"):
+        penalty_posdata(jnp.ones((14, 2)), 1e-7, 1.0, ())
 
 
 def test_integrability_penalty_no_integrability():
