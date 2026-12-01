@@ -436,14 +436,6 @@ def run(
 
     requested = settings["n_posterior_samples"]
     selected_count = min(requested, full_samples.shape[0])
-    if selected_count < requested:
-        log.warning(
-            "Requested %d replicas but only %d draws are available. "
-            "Using all available draws.",
-            requested,
-            selected_count,
-        )
-
     resampled_posterior = _thin_chains(chain_samples, selected_count)
 
     best_index = jnp.argmax(log_likelihoods)

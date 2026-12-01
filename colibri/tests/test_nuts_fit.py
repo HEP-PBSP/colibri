@@ -320,7 +320,6 @@ def test_nuts_recovers_truncated_normal(
     ):
         run_blackjax_fit(
             result,
-            settings,
             tmp_path,
             SimpleNamespace(),
         )
@@ -514,7 +513,15 @@ def test_nuts_warns_for_insufficient_draws_and_nonconvergence(
     with caplog.at_level("WARNING"):
         result = blackjax_fit(forward_map, prior, settings, likelihood)
 
-    assert "Requested 9 replicas but only 8 draws are available" in caplog.text
+    replica_warnings = [
+        record
+        for record in caplog.records
+        if "posterior samples exceeds" in record.getMessage()
+        or "Requested 9 replicas" in record.getMessage()
+    ]
+    assert len(replica_warnings) == 1
+    assert replica_warnings[0].name == "colibri.blackjax_fit"
+    assert "resampled posterior samples to 8" in replica_warnings[0].getMessage()
     assert "NUTS convergence checks did not pass" in caplog.text
     assert result.blackjax_result["diagnostics"]["converged"] is False
     np.testing.assert_array_equal(
@@ -541,7 +548,7 @@ def test_run_nuts_fit_exports_on_primary_rank(tmp_path, rank, sampler_plot):
         patch("colibri.blackjax_fit.plot_bayes_plots") as plot,
         patch("colibri.blackjax_fit.write_replicas") as write_replicas,
     ):
-        run_blackjax_fit(fit, settings, tmp_path, model)
+        run_blackjax_fit(fit, tmp_path, model)
 
     if rank == 0:
         export_logs.assert_called_once_with(fit, log_dir)

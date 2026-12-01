@@ -152,7 +152,6 @@ def blackjax_fit(
 
 def run_blackjax_fit(
     blackjax_fit,
-    blackjax_settings,
     output_path,
     pdf_model,
 ):
@@ -163,7 +162,7 @@ def run_blackjax_fit(
     sampler = get_sampler(settings["algorithm"])
 
     if rank == 0:
-        log_dir = Path(settings["log_dir"])
+        log_dir = Path(settings.get("log_dir", Path(output_path) / "blackjax_logs"))
         log_dir.mkdir(
             parents=True,
             exist_ok=True,

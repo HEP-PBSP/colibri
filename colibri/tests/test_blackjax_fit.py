@@ -4,13 +4,16 @@ Tests for the BlackJAX fitting module.
 """
 
 from unittest.mock import Mock, patch
+from pathlib import Path
 
 import anesthetic
 import numpy as np
+import pandas as pd
 
 import jax
 import jax.numpy as jnp
 import pytest
+import yaml
 from types import SimpleNamespace
 
 from colibri.blackjax_samplers import nested_sampling
@@ -143,6 +146,71 @@ def test_blackjax_fit_truncates_posterior_and_warns(caplog):
     assert fit.blackjax_result["logZ_err"] == 0.1
 
 
+@pytest.mark.parametrize("algorithm", ["nested_sampling", "nuts"])
+def test_direct_blackjax_fit_exports_with_default_log_dir(tmp_path, algorithm):
+    output = SamplerOutput(
+        samples=jnp.array([[1.0, 2.0], [3.0, 4.0]]),
+        log_likelihoods=jnp.array([-3.0, -5.0]),
+        max_loglikelihood=-3.0,
+    )
+    with patch(f"colibri.blackjax_samplers.{algorithm}.run", return_value=output):
+        fit = blackjax_fit(
+            SimpleNamespace(param_names=["a", "b"]),
+            bayesian_prior,
+            {"algorithm": algorithm, "n_posterior_samples": 2, "sampler_plot": False},
+            SimpleNamespace(ndata=2),
+        )
+
+    assert "log_dir" not in fit.blackjax_specs
+    log_dir = tmp_path / "blackjax_logs"
+    with (
+        patch("colibri.blackjax_fit.rank", 0),
+        patch(f"colibri.blackjax_samplers.{algorithm}.export_logs") as logs,
+        patch("colibri.blackjax_fit.write_replicas") as replicas,
+    ):
+        run_blackjax_fit(fit, tmp_path, MOCK_PDF_MODEL)
+
+    logs.assert_called_once_with(fit, log_dir)
+    replicas.assert_called_once_with(fit, tmp_path, MOCK_PDF_MODEL)
+    np.testing.assert_allclose(
+        pd.read_csv(log_dir / "posterior_samples.csv").to_numpy(),
+        fit.resampled_posterior,
+    )
+    assert (tmp_path / "full_posterior_sample.csv").is_file()
+    assert (tmp_path / "bayes_metrics.csv").is_file()
+    filename = "nuts_result.csv" if algorithm == "nuts" else "ns_result.csv"
+    assert (tmp_path / filename).is_file()
+
+
+def test_nuts_closure_runcard_uses_unified_settings(tmp_path):
+    from colibri.config import colibriConfig
+
+    runcard = (
+        Path(__file__).parents[1]
+        / "examples"
+        / "les_houches_example"
+        / "runcards"
+        / "lh_fit_closure_test_nutssampler.yaml"
+    )
+    settings = yaml.safe_load(runcard.read_text())
+    assert "nuts_settings" not in settings
+    assert "nuts_seed" not in settings["blackjax_settings"]
+    assert settings["actions_"] == ["run_blackjax_fit"]
+    parsed = colibriConfig({}).parse_blackjax_settings(
+        settings["blackjax_settings"],
+        tmp_path,
+    )
+    assert parsed["algorithm"] == "nuts"
+    assert parsed["blackjax_seed"] == 0
+    assert parsed["num_chains"] == 4
+    assert parsed["num_warmup"] == 1000
+    assert parsed["num_samples"] == 2000
+    assert parsed["target_acceptance_rate"] == 0.9
+    assert parsed["max_num_doublings"] == 10
+    assert parsed["n_posterior_samples"] == 100
+    assert parsed["sampler_plot"] is True
+
+
 def make_export_fit(tmp_path, algorithm, sampler_plot=False):
     settings = {
         "algorithm": algorithm,
@@ -198,7 +266,6 @@ def test_run_blackjax_fit_exports(
     ):
         run_blackjax_fit(
             fit,
-            fit.blackjax_specs,
             tmp_path,
             MOCK_PDF_MODEL,
         )
@@ -252,7 +319,6 @@ def test_non_root_rank_only_writes_replicas(
     ):
         run_blackjax_fit(
             fit,
-            fit.blackjax_specs,
             tmp_path,
             MOCK_PDF_MODEL,
         )
