@@ -79,8 +79,9 @@ prior_settings:
       beta_sigma: [1.2, 3]
 
 # NUTS settings
-nuts_settings:
-    nuts_seed: 0
+blackjax_settings:
+    algorithm: nuts
+    blackjax_seed: 0
     num_chains: 4
     num_warmup: 1000
     num_samples: 2000
@@ -91,4 +92,4 @@ nuts_settings:
 
 
 actions_:
-- run_nuts_fit                     # Choose from ultranest_fit, monte_carlo_fit, analytic_fit
+- run_blackjax_fit
