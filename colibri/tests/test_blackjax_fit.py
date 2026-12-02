@@ -164,7 +164,6 @@ def test_direct_blackjax_fit_exports_with_default_log_dir(tmp_path, algorithm):
     assert "log_dir" not in fit.blackjax_specs
     log_dir = tmp_path / "blackjax_logs"
     with (
-        patch("colibri.blackjax_fit.rank", 0),
         patch(f"colibri.blackjax_samplers.{algorithm}.export_logs") as logs,
         patch("colibri.blackjax_fit.write_replicas") as replicas,
     ):
@@ -258,7 +257,6 @@ def test_run_blackjax_fit_exports(
     log_dir = tmp_path / "logs"
 
     with (
-        patch("colibri.blackjax_fit.rank", 0),
         patch(f"colibri.blackjax_samplers.{algorithm}.export_logs") as logs,
         patch("colibri.blackjax_fit.export_bayes_results") as export,
         patch("colibri.blackjax_fit.plot_bayes_plots") as plot,
@@ -294,46 +292,6 @@ def test_run_blackjax_fit_exports(
     )
 
     assert (log_dir / "posterior_samples.csv").exists()
-
-
-@pytest.mark.parametrize(
-    "algorithm",
-    ["nested_sampling", "nuts"],
-)
-def test_non_root_rank_only_writes_replicas(
-    tmp_path,
-    algorithm,
-):
-    fit = make_export_fit(
-        tmp_path,
-        algorithm,
-        sampler_plot=True,
-    )
-
-    with (
-        patch("colibri.blackjax_fit.rank", 1),
-        patch(f"colibri.blackjax_samplers.{algorithm}.export_logs") as logs,
-        patch("colibri.blackjax_fit.export_bayes_results") as export,
-        patch("colibri.blackjax_fit.plot_bayes_plots") as plot,
-        patch("colibri.blackjax_fit.write_replicas") as replicas,
-    ):
-        run_blackjax_fit(
-            fit,
-            tmp_path,
-            MOCK_PDF_MODEL,
-        )
-
-    logs.assert_not_called()
-    export.assert_not_called()
-    plot.assert_not_called()
-
-    replicas.assert_called_once_with(
-        fit,
-        tmp_path,
-        MOCK_PDF_MODEL,
-    )
-
-    assert not (tmp_path / "logs").exists()
 
 
 @pytest.mark.parametrize(

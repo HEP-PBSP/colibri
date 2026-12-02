@@ -13,7 +13,6 @@ import json
 
 import jax.numpy as jnp
 import pandas as pd
-from mpi4py import MPI
 
 from ultranest.plot import (
     cornerplot,
@@ -26,10 +25,6 @@ from colibri.constants import (
     EXPORT_LABELS,
     flavour_to_evolution_matrix,
 )
-
-comm = MPI.COMM_WORLD
-rank = comm.Get_rank()
-size = comm.Get_size()
 
 import logging
 
@@ -282,18 +277,11 @@ def write_replicas(
     pdf_model: pdf_model.PDFModel
         The PDF model used in the fit.
     """
-    if rank == 0:
-        # create replicas folder if it does not exist
-        replicas_path = Path(output_path) / "replicas"
-        replicas_path.mkdir(parents=True, exist_ok=True)
-
-    # Synchronize to ensure all processes are ready to write replicas
-    comm.Barrier()
+    # create replicas folder if it does not exist
+    replicas_path = Path(output_path) / "replicas"
+    replicas_path.mkdir(parents=True, exist_ok=True)
 
     n_posterior_samples = bayes_fit.resampled_posterior.shape[0]
-
-    # Distribute indices among processes using scatter
-    indices_per_process = list(range(rank, n_posterior_samples, size))
 
     fit_name = Path(output_path).name
 
@@ -302,7 +290,7 @@ def write_replicas(
     n_pdf_params = len(pdf_model.param_names)
 
     # Finish by writing the replicas to export grids, ready for evolution
-    for i in indices_per_process:
+    for i in range(n_posterior_samples):
         parameters = jnp.array(bayes_fit.resampled_posterior[i, :n_pdf_params])
         grid_for_writing = np.array(lhapdf_interpolator(parameters))
 

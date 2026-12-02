@@ -35,8 +35,6 @@ bayes_fit.bayesian_metrics = {"logz": 1}
 bayes_fit.param_names = ["param1", "param2"]
 
 
-rank = 0
-size = 1
 results_name = "results"
 
 

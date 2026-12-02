@@ -130,8 +130,7 @@ def test_init_output_creates_directory(tmp_path):
     env.output_path = tmp_path / "new_fit"
     env.config_yml = None
 
-    with patch("colibri.config.rank", 0):
-        env.init_output()
+    env.init_output()
 
     for name in ("input", "figures", "tables"):
         assert (env.output_path / name).is_dir()
@@ -141,7 +140,7 @@ def test_init_output_reports_directory_error(tmp_path):
     env = Environment()
     env.output_path = tmp_path / "missing_parent" / "fit"
 
-    with patch("colibri.config.rank", 0), pytest.raises(EnvironmentError_) as error:
+    with pytest.raises(EnvironmentError_) as error:
         env.init_output()
 
     assert isinstance(error.value.__cause__, OSError)
@@ -153,10 +152,7 @@ def test_init_output_tolerates_same_config_file(tmp_path):
     env.config_yml = tmp_path / "filter.yml"
     env.config_yml.write_text("actions: []\n")
 
-    with (
-        patch("colibri.config.rank", 0),
-        patch("colibri.config.shutil.copy2", side_effect=shutil.SameFileError),
-    ):
+    with patch("colibri.config.shutil.copy2", side_effect=shutil.SameFileError):
         env.init_output()
 
     expected = "9607233f29eb14d7b35dc9e4c35dacc4"

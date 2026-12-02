@@ -6,7 +6,6 @@ from pathlib import Path
 import jax
 import jax.numpy as jnp
 import pandas as pd
-from mpi4py import MPI
 
 from colibri.blackjax_samplers import get_sampler
 from colibri.blackjax_samplers._common import (
@@ -22,7 +21,6 @@ from colibri.export_results import (
 from colibri.utils import resample_from_ns_posterior
 
 log = logging.getLogger(__name__)
-rank = MPI.COMM_WORLD.Get_rank()
 
 
 def blackjax_fit(
@@ -155,46 +153,44 @@ def run_blackjax_fit(
     output_path,
     pdf_model,
 ):
-    """Export results on rank zero and write replicas across ranks."""
+    """Export the results of a BlackJAX fit and write the replicas."""
     fit = blackjax_fit
     settings = fit.blackjax_specs
 
     sampler = get_sampler(settings["algorithm"])
 
-    if rank == 0:
-        log_dir = Path(settings.get("log_dir", Path(output_path) / "blackjax_logs"))
-        log_dir.mkdir(
-            parents=True,
-            exist_ok=True,
-        )
+    log_dir = Path(settings.get("log_dir", Path(output_path) / "blackjax_logs"))
+    log_dir.mkdir(
+        parents=True,
+        exist_ok=True,
+    )
 
-        sampler.export_logs(
-            fit,
-            log_dir,
-        )
+    sampler.export_logs(
+        fit,
+        log_dir,
+    )
 
-        pd.DataFrame(
-            fit.resampled_posterior,
-            columns=fit.param_names,
-        ).to_csv(
-            log_dir / "posterior_samples.csv",
-            index=False,
-        )
+    pd.DataFrame(
+        fit.resampled_posterior,
+        columns=fit.param_names,
+    ).to_csv(
+        log_dir / "posterior_samples.csv",
+        index=False,
+    )
 
-        export_bayes_results(
+    export_bayes_results(
+        fit,
+        output_path,
+        sampler.RESULT_FILENAME,
+    )
+
+    if settings["sampler_plot"]:
+        plot_bayes_plots(
             fit,
             output_path,
-            sampler.RESULT_FILENAME,
+            str(log_dir.resolve()),
         )
 
-        if settings["sampler_plot"]:
-            plot_bayes_plots(
-                fit,
-                output_path,
-                str(log_dir.resolve()),
-            )
-
-    # All ranks participate in the existing replica-writing routine.
     write_replicas(
         fit,
         output_path,
