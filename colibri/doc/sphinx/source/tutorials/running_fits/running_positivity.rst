@@ -33,6 +33,10 @@ To impose positivity constraints on a PDF fit, you can simply set
 ``positivity_penalty`` to ``true``. You can also add more detasets
 under ``posdatasets``.
 
+These settings are optional: a runcard without ``positivity``,
+``positivity_penalty_settings`` or ``integrability_settings`` runs with the
+corresponding constraint switched off.
+
 ``positivity_penalty_settings``
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

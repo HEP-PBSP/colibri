@@ -24,14 +24,10 @@ from colibri.smeft import (
     SMEFT_BACKENDS,
     smeft_orders,
 )
-from mpi4py import MPI
 from reportengine.configparser import ConfigError, element_of, explicit_node
 from validphys import covmats
 from validphys.config import Config, Environment
 from validphys.fkparser import load_fktable
-
-comm = MPI.COMM_WORLD
-rank = comm.Get_rank()
 
 log = logging.getLogger(__name__)
 
@@ -69,46 +65,43 @@ class Environment(Environment):
         }
 
     def init_output(self):
-        # Only master process creates the output folder
-        if rank == 0:
-            if self.output_path and self.output_path.is_dir():
-                log.warning(
-                    "Output folder exists: %s Overwriting contents" % self.output_path
-                )
-            else:
-                try:
-                    self.output_path.mkdir()
-                except OSError as e:
-                    raise EnvironmentError_(e) from e
+        # Create the output folder
+        if self.output_path and self.output_path.is_dir():
+            log.warning(
+                "Output folder exists: %s Overwriting contents" % self.output_path
+            )
+        else:
+            try:
+                self.output_path.mkdir()
+            except OSError as e:
+                raise EnvironmentError_(e) from e
 
         self.input_folder = self.output_path / "input"
 
-        # Only master process creates the input folder and the root filter.yml file
-        if rank == 0:
-            self.input_folder.mkdir(exist_ok=True)
-            if self.config_yml:
-                try:
-                    shutil.copy2(self.config_yml, self.input_folder / "runcard.yaml")
-                    shutil.copy2(self.config_yml, self.output_path / "filter.yml")
-                except shutil.SameFileError:
-                    pass
+        # Create the input folder and the root filter.yml file
+        self.input_folder.mkdir(exist_ok=True)
+        if self.config_yml:
+            try:
+                shutil.copy2(self.config_yml, self.input_folder / "runcard.yaml")
+                shutil.copy2(self.config_yml, self.output_path / "filter.yml")
+            except shutil.SameFileError:
+                pass
 
-                # Record a compatibility checksum, not a security guarantee.
-                output_filename = self.output_path / "md5"
-                with open(self.output_path / "filter.yml", "rb") as f:
-                    hash_md5 = hashlib.md5(f.read(), usedforsecurity=False).hexdigest()
-                with open(output_filename, "w") as g:
-                    g.write(hash_md5)
+            # Record a compatibility checksum, not a security guarantee.
+            output_filename = self.output_path / "md5"
+            with open(self.output_path / "filter.yml", "rb") as f:
+                hash_md5 = hashlib.md5(f.read(), usedforsecurity=False).hexdigest()
+            with open(output_filename, "w") as g:
+                g.write(hash_md5)
 
-                log.info(f"md5 {hash_md5} stored in {output_filename}")
+            log.info(f"md5 {hash_md5} stored in {output_filename}")
 
-        # only master process creates the figures and tables folders
-        if rank == 0:
-            self.figure_folder = self.output_path / "figures"
-            self.figure_folder.mkdir(exist_ok=True)
+        # Create the figures and tables folders
+        self.figure_folder = self.output_path / "figures"
+        self.figure_folder.mkdir(exist_ok=True)
 
-            self.table_folder = self.output_path / "tables"
-            self.table_folder.mkdir(exist_ok=True)
+        self.table_folder = self.output_path / "tables"
+        self.table_folder.mkdir(exist_ok=True)
 
 
 class colibriConfig(Config):
@@ -279,89 +272,42 @@ class colibriConfig(Config):
         return ultranest_settings
 
     def parse_blackjax_settings(self, settings, output_path):
-        """For a BlackJAX fit, parses the blackjax_settings namespace from the runcard,
-        and ensures the choice of settings is valid.
-        """
-
-        # Begin by checking that the user-supplied keys are known; warn the user otherwise.
-        known_keys = {
-            "n_posterior_samples",
-            "n_live",
-            "repeats",
-            "delete_fraction",
-            "log_precision",
-            "posterior_resampling_seed",
-            "blackjax_seed",
-            "sampler_plot",
-        }
-
-        kdiff = settings.keys() - known_keys
-        for k in kdiff:
-            log.warning(
-                ConfigError(f"Key '{k}' in blackjax_settings not known.", k, known_keys)
-            )
-
-        # Now construct the blackjax_settings dictionary
-        blackjax_settings = {}
-
-        # Extract settings and set default values
-        blackjax_settings["n_posterior_samples"] = settings.get(
-            "n_posterior_samples", 1000
-        )
-        blackjax_settings["n_live"] = settings.get("n_live", 500)
-        blackjax_settings["repeats"] = settings.get("repeats", 3)
-        blackjax_settings["delete_fraction"] = settings.get("delete_fraction", 0.5)
-        blackjax_settings["log_precision"] = settings.get("log_precision", -3)
-        blackjax_settings["blackjax_seed"] = settings.get("blackjax_seed", 0)
-        blackjax_settings["posterior_resampling_seed"] = settings.get(
-            "posterior_resampling_seed", 123456
-        )
-        # Set directory where blackjax_logs will be saved
-        blackjax_settings["log_dir"] = settings.get(
-            "log_dir", str(output_path / "blackjax_logs")
-        )
-
-        blackjax_settings["sampler_plot"] = settings.get("sampler_plot", True)
-
-        return blackjax_settings
-
-    def parse_nuts_settings(self, settings, output_path):
-        """
-        Parse settings for a BlackJAX NUTS fit.
-
-        Parameters
-        ----------
-        settings: dict
-            The nuts_settings namespace from the runcard.
-        output_path: pathlib.Path
-            Fit output directory.
-
-        Returns
-        -------
-        dict
-            Validated settings with defaults.
-        """
-        from colibri.nuts_fit import (
-            _NUTS_DEFAULTS,
-            _validate_nuts_settings,
+        """Parse common and algorithm-specific BlackJAX settings."""
+        from colibri.blackjax_samplers import get_sampler
+        from colibri.blackjax_samplers._common import (
+            COMMON_SETTINGS,
+            validate_common_settings,
         )
 
         if not isinstance(settings, dict):
             raise ConfigError(
-                "nuts_settings must be a mapping.",
-                "nuts_settings",
+                "blackjax_settings must be a mapping.",
+                "blackjax_settings",
             )
 
+        algorithm = settings.get("algorithm", "nested_sampling")
+
+        try:
+            sampler = get_sampler(algorithm)
+        except ValueError as error:
+            raise ConfigError(
+                str(error),
+                "algorithm",
+            ) from error
+
         defaults = {
-            **_NUTS_DEFAULTS,
-            "log_dir": str(output_path / "nuts_logs"),
+            **COMMON_SETTINGS,
+            **sampler.SETTINGS,
+            "algorithm": algorithm,
+            "log_dir": str(output_path / "blackjax_logs"),
         }
+
         known_keys = set(defaults)
 
         for key in settings.keys() - known_keys:
             log.warning(
                 ConfigError(
-                    f"Key '{key}' in nuts_settings not known.",
+                    f"Key '{key}' in blackjax_settings " f"not known for {algorithm}.",
                     key,
                     known_keys,
                 )
@@ -372,22 +318,15 @@ class colibriConfig(Config):
         }
 
         try:
-            _validate_nuts_settings(parsed)
+            validate_common_settings(parsed)
+            sampler.validate(parsed)
         except ValueError as error:
             raise ConfigError(
                 str(error),
-                "nuts_settings",
+                "blackjax_settings",
             ) from error
 
-        if not isinstance(parsed["log_dir"], (str, os.PathLike)):
-            raise ConfigError(
-                "log_dir must be a filesystem path.",
-                "log_dir",
-            )
-
         parsed["log_dir"] = os.fspath(parsed["log_dir"])
-        if not parsed["log_dir"]:
-            raise ConfigError("log_dir cannot be empty.", "log_dir")
 
         return parsed
 
@@ -491,6 +430,33 @@ class colibriConfig(Config):
             integrability_settings["integrability_specs"]["evolution_flavours"] = ev_fls
 
         return IntegrabilitySettings(**integrability_settings)
+
+    # The three production rules below are fallbacks: reportengine only uses a
+    # production rule when the key is absent from the runcard, so they make the
+    # positivity and integrability constraints optional.
+
+    def produce_positivity_penalty_settings(self):
+        """
+        Default positivity_penalty_settings (penalty switched off), used when
+        the runcard does not define them.
+        """
+        return self.parse_positivity_penalty_settings({})
+
+    def produce_integrability_settings(self):
+        """
+        Default integrability_settings (penalty switched off), used when the
+        runcard does not define them.
+        """
+        return self.parse_integrability_settings({})
+
+    def produce_posdatasets(self, positivity=None):
+        """
+        Same as validphys, but a runcard without a `positivity` key is allowed
+        and gives no positivity datasets.
+        """
+        if positivity is None:
+            return []
+        return super().produce_posdatasets(positivity)
 
     def parse_prior_settings(self, settings):
         """
