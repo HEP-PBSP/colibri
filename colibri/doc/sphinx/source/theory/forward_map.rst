@@ -82,11 +82,11 @@ top of the PDF:
 
     class MyConfig(colibriConfig):
         @explicit_node
-        def produce_forward_map(self, forward_map_type="fktable", dataset_inputs=None):
+        def produce_forward_map(self, dataset_inputs, forward_map_type="fktable"):
             if forward_map_type == "norm":
                 return norm_forward_map
             # Keep the built-in forward maps available
-            return super().produce_forward_map(forward_map_type, dataset_inputs).value
+            return super().produce_forward_map(dataset_inputs, forward_map_type).value
 
 The runcard then selects it with ``forward_map_type: norm``, and ``norm``
 appears among the fit parameters.

@@ -881,19 +881,27 @@ def test_invalid_blackjax_settings(settings, tmp_path):
 def test_produce_forward_map():
     """produce_forward_map returns an explicit node for every known type."""
     for forward_map_type in ("fktable", "smeft"):
-        node = BASE_CONFIG.produce_forward_map(forward_map_type)
+        node = BASE_CONFIG.produce_forward_map(
+            dataset_inputs=[], forward_map_type=forward_map_type
+        )
         assert type(node) == reportengine.configparser.ExplicitNode
 
     with pytest.raises(ConfigError):
-        BASE_CONFIG.produce_forward_map("unknown")
+        BASE_CONFIG.produce_forward_map(dataset_inputs=[], forward_map_type="unknown")
 
 
 def test_produce_forward_map_selects_provider():
     from colibri import forward_map
 
-    assert BASE_CONFIG.produce_forward_map().value is forward_map.fktable_forward_map
     assert (
-        BASE_CONFIG.produce_forward_map("smeft").value is forward_map.smeft_forward_map
+        BASE_CONFIG.produce_forward_map(dataset_inputs=[]).value
+        is forward_map.fktable_forward_map
+    )
+    assert (
+        BASE_CONFIG.produce_forward_map(
+            dataset_inputs=[], forward_map_type="smeft"
+        ).value
+        is forward_map.smeft_forward_map
     )
 
 
@@ -1027,10 +1035,10 @@ def test_produce_forward_map_warns_on_unused_smeft_order(mock_warning):
     dsinput.smeft_order = "EFT_LO"
     inputs = [dsinput]
 
-    BASE_CONFIG.produce_forward_map("smeft", dataset_inputs=inputs)
+    BASE_CONFIG.produce_forward_map(dataset_inputs=inputs, forward_map_type="smeft")
     mock_warning.assert_not_called()
 
-    BASE_CONFIG.produce_forward_map("fktable", dataset_inputs=inputs)
+    BASE_CONFIG.produce_forward_map(dataset_inputs=inputs, forward_map_type="fktable")
     mock_warning.assert_called_once()
 
 

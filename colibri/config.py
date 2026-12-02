@@ -820,9 +820,7 @@ class colibriConfig(Config):
         return dataset_input
 
     @explicit_node
-    def produce_forward_map(
-        self, forward_map_type: str = "fktable", dataset_inputs=None
-    ):
+    def produce_forward_map(self, dataset_inputs, forward_map_type: str = "fktable"):
         """
         Produces the forward_map node in the reportengine dag, according to
         the ``forward_map_type`` runcard key:
@@ -830,7 +828,7 @@ class colibriConfig(Config):
         - ``fktable`` (default): colibri.forward_map.fktable_forward_map
         - ``smeft``: colibri.forward_map.smeft_forward_map, requires ``smeft_settings``
         """
-        if forward_map_type != "smeft" and smeft_orders(dataset_inputs or []):
+        if forward_map_type != "smeft" and smeft_orders(dataset_inputs):
             log.warning(
                 "Some dataset_inputs have a smeft_order, but forward_map_type is not "
                 "smeft: no SMEFT correction is applied."
