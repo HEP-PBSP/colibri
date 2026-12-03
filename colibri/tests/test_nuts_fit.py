@@ -201,7 +201,7 @@ def test_nuts_fits_extra_parameters_only(tmp_path):
         def __call__(self, parameters):
             return -0.5 * jnp.sum(((parameters - target) / sigma) ** 2)
 
-    result = nuts_fit(forward_map, prior, make_settings(tmp_path), Likelihood())
+    result = blackjax_fit(forward_map, prior, make_settings(tmp_path), Likelihood())
 
     samples = np.asarray(result.full_posterior_samples)
     assert samples.shape == (3000, 2)
