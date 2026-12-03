@@ -250,9 +250,7 @@ def smeft_corrections(data, dataset_inputs, smeft_settings) -> SMEFTCorrections:
             axis=-1,
         )
 
-    check_parameter_dependence(
-        [p["name"] for p in parameters], linear, quadratic
-    )
+    check_parameter_dependence([p["name"] for p in parameters], linear, quadratic)
 
     return SMEFTCorrections(
         parameter_names=tuple(p["name"] for p in parameters),
