@@ -9,6 +9,7 @@ from unittest.mock import Mock, patch
 
 import jax.numpy as jnp
 import jax.random
+import numpy as np
 import pytest
 
 from colibri.analytic_fit import AnalyticFit, analytic_fit, run_analytic_fit
@@ -26,6 +27,7 @@ analytic_settings = {
     "sampling_seed": 123,
     "full_sample_size": 100,
     "n_posterior_samples": 10,
+    "sampler_plot": False,
 }
 
 
@@ -162,6 +164,26 @@ def test_analytic_fit_different_priors(caplog, monkeypatch):
         PRIOR_SETTINGS2,
         TEST_FK_ARRAYS,
     )
+    assert isinstance(result, AnalyticFit)
+
+    PRIOR_SETTINGS3 = PriorSettings(
+        **{
+            "prior_distribution": "min_max_prior",
+            "prior_distribution_specs": {},
+        }
+    )
+
+    # Run the analytic fit with min-max prior
+    with caplog.at_level(logging.INFO):
+        result = analytic_fit(
+            MOCK_CENTRAL_COVMAT_INDEX,
+            forward_map,
+            analytic_settings,
+            PRIOR_SETTINGS3,
+            TEST_FK_ARRAYS,
+        )
+    assert isinstance(result, AnalyticFit)
+    assert "Using min-max prior" in caplog.text
 
 
 @patch("colibri.export_results.write_exportgrid")
@@ -188,7 +210,9 @@ def test_run_analytic_fit(mock_write_exportgrid, tmp_path):
 
     # Run the run_analytic_fit function
     output_path = str(tmp_path)
-    run_analytic_fit(mock_analytic_fit, output_path, MOCK_PDF_MODEL, Q0=1.65)
+    run_analytic_fit(
+        mock_analytic_fit, analytic_settings, output_path, MOCK_PDF_MODEL, Q0=1.65
+    )
 
     # Check if the write_exportgrid function was called for each sample
     assert (
@@ -200,3 +224,107 @@ def test_run_analytic_fit(mock_write_exportgrid, tmp_path):
     assert (tmp_path / "analytic_result.csv").exists()
     assert (tmp_path / "bayes_metrics.csv").exists()
     assert (tmp_path / "full_posterior_sample.csv").exists()
+
+
+@patch("colibri.analytic_fit.plot_bayes_plots")
+def test_run_analytic_fit_with_sampler_plot(mock_plot_bayes_plots, tmp_path):
+    """Test the run_analytic_fit function with sampler_plot=True to cover the plotting lines."""
+
+    # Create settings with sampler_plot enabled
+    analytic_settings_with_plot = {
+        "sampling_seed": 123,
+        "full_sample_size": 100,
+        "n_posterior_samples": 10,
+        "sampler_plot": True,  # Enable plotting
+    }
+
+    # Define mock analytic fit
+    mock_analytic_fit = Mock()
+    mock_analytic_fit.analytic_specs = analytic_settings_with_plot
+    mock_analytic_fit.resampled_posterior = jax.random.normal(
+        jax.random.PRNGKey(0), (10, 2)
+    )
+    mock_analytic_fit.param_names = ["param1", "param2"]
+    mock_analytic_fit.full_posterior_samples = jax.random.normal(
+        jax.random.PRNGKey(0), (100, 2)
+    )
+    mock_analytic_fit.bayesian_metrics = {
+        "bayes_complexity": 2.0,
+        "avg_chi2": 0.3,
+        "avg_chi2_reduced": 0.01,
+        "min_chi2": 0.1,
+        "min_chi2_reduced": 0.0033,
+        "logz": 7.0,
+    }
+
+    # Run the run_analytic_fit function
+    run_analytic_fit(
+        mock_analytic_fit,
+        analytic_settings_with_plot,
+        tmp_path,
+        MOCK_PDF_MODEL,
+        Q0=1.65,
+    )
+
+    mock_plot_bayes_plots.assert_called_once_with(
+        mock_analytic_fit, tmp_path, "analytic_logs"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Forward map with extra parameters
+# ---------------------------------------------------------------------------
+
+from colibri.forward_map import ForwardMap
+
+
+class _LinearForwardMapWithExtra(ForwardMap):
+    """Predictions (a, norm): one PDF parameter and one extra parameter."""
+
+    def __init__(self):
+        pdf_model = Mock()
+        pdf_model.param_names = ["a"]
+        super().__init__(pdf_model, extra_param_names=["norm"])
+
+    def __call__(self, fk_tables, params):
+        return jnp.array([params[0], params[1]]), jnp.zeros((1, 1))
+
+
+def _norm_prior(low, high):
+    return PriorSettings(
+        prior_distribution="uniform_parameter_prior",
+        prior_distribution_specs={"bounds": {"norm": [low, high]}},
+    )
+
+
+def _analytic_fit_with_extra(extra_prior_settings):
+    return analytic_fit(
+        MOCK_CENTRAL_COVMAT_INDEX,
+        _LinearForwardMapWithExtra(),
+        {**analytic_settings, "full_sample_size": 1000},
+        PriorSettings(
+            prior_distribution="uniform_parameter_prior",
+            prior_distribution_specs={"min_val": -10.0, "max_val": 10.0},
+        ),
+        TEST_FK_ARRAYS,
+        extra_prior_settings=extra_prior_settings,
+    )
+
+
+def test_analytic_fit_extra_parameters_prior():
+    """The prior of the extra parameters comes from extra_prior_settings."""
+    result = _analytic_fit_with_extra(_norm_prior(-10.0, 10.0))
+    assert result.param_names == ["a", "norm"]
+
+    # Doubling the width of the prior of norm costs log(2) of evidence
+    wider = _analytic_fit_with_extra(_norm_prior(-20.0, 20.0))
+    np.testing.assert_allclose(
+        result.bayesian_metrics["logz"] - wider.bayesian_metrics["logz"],
+        np.log(2),
+        rtol=1e-6,
+    )
+
+
+def test_analytic_fit_extra_parameters_need_prior():
+    with pytest.raises(ValueError, match="extra_prior_settings"):
+        _analytic_fit_with_extra(None)

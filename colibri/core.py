@@ -273,6 +273,16 @@ class CentralCovmatIndex:
 
 @dataclass(frozen=True)
 class BayesianPrior:
+    """
+    Prior functions used by the Bayesian fitting routines.
+
+    The optional unconstrained functions are required by NUTS.
+    ``log_prob_unconstrained`` includes the transformation Jacobian.
+    """
+
     prior_transform: Callable
     log_prob: Callable
     sample: Callable
+    from_unconstrained: Optional[Callable] = None
+    log_prob_unconstrained: Optional[Callable] = None
+    sample_unconstrained: Optional[Callable] = None

@@ -87,7 +87,7 @@ conda create -n colibri-dev python>=3.11
 In this new environment install the following conda packages
 
 ```bash
-conda install mpich lhapdf pandoc mpi4py ultranest pip
+conda install lhapdf pandoc ultranest pip
 ```
 
 After having completed this you can simply install the rest of the dependencies with `pip`:
