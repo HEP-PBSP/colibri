@@ -54,7 +54,6 @@ from unittest.mock import Mock, patch
 import numpy as np
 import pytest
 
-from colibri.core import IntegrabilitySettings
 from colibri.pdf_model import (
     FixedPDFModel,
     fixed_pdf_model,
@@ -131,29 +130,3 @@ def test_fixed_pdf_model_provider_replica(tmp_path):
 def test_fixed_pdf_model_provider_errors(pdf, kwargs, match):
     with pytest.raises(ValueError, match=match):
         fixed_pdf_model(pdf, 1.65, pathlib.Path("."), dump_model=False, **kwargs)
-
-
-@patch("colibri.pdf_model.log.warning")
-def test_fixed_pdf_model_provider_warns_on_penalties(mock_warning):
-    fixed_pdf_model(
-        _mock_pdf(),
-        1.65,
-        pathlib.Path("."),
-        positivity_penalty_settings={"positivity_penalty": True},
-        integrability_settings=IntegrabilitySettings(True, {}),
-        dump_model=False,
-    )
-    assert mock_warning.call_count == 2
-
-
-@patch("colibri.pdf_model.log.warning")
-def test_fixed_pdf_model_provider_no_warning_without_penalties(mock_warning):
-    fixed_pdf_model(
-        _mock_pdf(),
-        1.65,
-        pathlib.Path("."),
-        positivity_penalty_settings={"positivity_penalty": False},
-        integrability_settings=IntegrabilitySettings(False, {}),
-        dump_model=False,
-    )
-    mock_warning.assert_not_called()

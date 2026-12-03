@@ -4,6 +4,7 @@ colibri.likelihood.py
 Module containing the likelihood class for the colibri fit.
 """
 
+import logging
 from functools import partial
 
 import jax
@@ -11,8 +12,29 @@ import jax.numpy as jnp
 from colibri.loss_functions import chi2
 from colibri.commondata_utils import CentralCovmatIndex
 from colibri.data_batch import BatchSpec
+from colibri.theory_penalties import is_fixed_pdf
+
+log = logging.getLogger(__name__)
 
 THRESHOLD_POS = 1e-6
+
+
+def _positivity_settings_for(pdf_model, positivity_penalty_settings):
+    """
+    Switches the positivity penalty off, with a warning, when the PDF model
+    has no free parameters (e.g. ``fixed_pdf``): the penalty is then a
+    constant, and the positivity check of a PDF that cannot change could
+    only make the Monte Carlo early stopping fail.
+    """
+    if is_fixed_pdf(pdf_model) and positivity_penalty_settings.get(
+        "positivity_penalty", False
+    ):
+        log.warning(
+            "The PDF model has no free parameters (fixed PDF): the positivity "
+            "penalty is switched off."
+        )
+        return {**positivity_penalty_settings, "positivity_penalty": False}
+    return positivity_penalty_settings
 
 
 class LogLikelihood(object):
@@ -214,6 +236,9 @@ def log_likelihood(
     The function, being a node of the reportengine graph, can be overriden by the user for
     model specific applications by changing the log_likelihood method of the LogLikelihood class.
     """
+    positivity_penalty_settings = _positivity_settings_for(
+        pdf_model, positivity_penalty_settings
+    )
     return LogLikelihood(
         central_covmat_index,
         pdf_model,
@@ -243,6 +268,9 @@ def mc_log_likelihood(
     The function, being a node of the reportengine graph, can be overriden by the user for
     model specific applications by changing the log_likelihood method of the LogLikelihood class.
     """
+    positivity_penalty_settings = _positivity_settings_for(
+        pdf_model, positivity_penalty_settings
+    )
 
     tr_idx = mc_pseudodata.training_indices
     central_values_train = mc_pseudodata.pseudodata[tr_idx]

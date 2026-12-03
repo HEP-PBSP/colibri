@@ -145,7 +145,8 @@ To fit only the Wilson coefficients, fix the PDF to any LHAPDF set with the
 - No PDF replicas or exportgrids are written, and there is nothing to run
   ``evolve_fit`` on. ``mc_postfit`` and the resampling scripts still work on
   the coefficients.
-- Positivity and integrability penalties are constant with a fixed PDF; a
-  warning is printed if they are switched on.
+- Positivity and integrability penalties would be constant with a fixed PDF:
+  if switched on in the runcard they are switched off, with a warning. The
+  ``positivity`` datasets are not needed.
 - ``fixed_pdf`` is read by the base colibri config; PDF model apps define their
   own ``produce_pdf_model`` and ignore it.

@@ -16,6 +16,7 @@ from validphys.core import DataSetInput
 from colibri.smeft import (
     SMEFT_BACKENDS,
     SIMUnetBackend,
+    check_parameter_dependence,
     smeft_corrections,
     smeft_orders,
 )
@@ -183,6 +184,43 @@ def test_smeft_corrections_wrong_quadratic_shape(fake_backends, monkeypatch):
 
     with pytest.raises(ValueError, match="Quadratic SMEFT responses"):
         smeft_corrections(data, _dataset_inputs("SMEFT_DS"), _settings())
+
+
+def test_smeft_corrections_parameter_without_effect(fake_backends, monkeypatch):
+    """A parameter whose responses all vanish (after cuts) is an error."""
+
+    def responses(self, dataset, order, parameters):
+        # Y only affects point 1, which is cut away
+        linear = np.zeros((len(parameters), dataset.commondata.ndata))
+        linear[0] = 1.0
+        linear[1, 1] = 1.0
+        return linear, None
+
+    monkeypatch.setattr(FakeBackend, "dataset_responses", responses)
+    data = _mock_data(_mock_dataset("SMEFT_DS", ndata=3, cuts=[0, 2]))
+
+    with pytest.raises(ValueError, match=r"\['Y'\] do not affect"):
+        smeft_corrections(data, _dataset_inputs("SMEFT_DS"), _settings())
+
+
+def test_check_parameter_dependence_linear():
+    linear = np.array([[1.0, 0.0], [0.0, 0.0], [0.0, -2.0]])
+    with pytest.raises(ValueError, match=r"\['B'\]"):
+        check_parameter_dependence(["A", "B", "C"], linear)
+    check_parameter_dependence(["A", "C"], linear[[0, 2]])
+
+
+def test_check_parameter_dependence_quadratic_only():
+    """A parameter entering only through the quadratic term (Q_ij or Q_ji) is fine."""
+    linear = np.array([[1.0, 0.0], [0.0, 0.0], [0.0, 0.0]])
+    quadratic = np.zeros((3, 3, 2))
+    quadratic[0, 1, 0] = 1.0  # B through Q_AB
+    quadratic[2, 0, 1] = 1.0  # C through Q_CA
+    check_parameter_dependence(["A", "B", "C"], linear, quadratic)
+
+    quadratic[2, 0, 1] = 0.0
+    with pytest.raises(ValueError, match=r"\['C'\]"):
+        check_parameter_dependence(["A", "B", "C"], linear, quadratic)
 
 
 # ---------------------------------------------------------------------------

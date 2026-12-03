@@ -130,8 +130,6 @@ def fixed_pdf_model(
     Q0,
     output_path,
     replica_index=None,
-    positivity_penalty_settings=None,
-    integrability_settings=None,
     dump_model=True,
 ):
     """
@@ -150,9 +148,6 @@ def fixed_pdf_model(
         MC replica index from the command line (``-rep N``). If given, replica
         N of the set is used; this requires a Monte Carlo PDF set. Otherwise the
         central member (0) is used.
-
-    positivity_penalty_settings, integrability_settings: optional
-        Only used to warn that the penalties are constant with a fixed PDF.
 
     dump_model: bool, default True
     """
@@ -176,19 +171,6 @@ def fixed_pdf_model(
         )
 
     log.info(f"Using fixed PDF {fixed_pdf.name}, member {member}, at Q0 = {Q0} GeV.")
-
-    if positivity_penalty_settings and positivity_penalty_settings.get(
-        "positivity_penalty"
-    ):
-        log.warning(
-            "The PDF is fixed: the positivity penalty is a constant and has no effect "
-            "on the fit. Consider setting positivity_penalty: false."
-        )
-    if integrability_settings is not None and integrability_settings.integrability:
-        log.warning(
-            "The PDF is fixed: the integrability penalty is a constant and has no "
-            "effect on the fit. Consider setting integrability: false."
-        )
 
     model = FixedPDFModel(fixed_pdf.name, Q0, member)
 

@@ -137,6 +137,36 @@ SMEFT_BACKENDS = {"simunet": SIMUnetBackend}
 """Available SMEFT backends, ``{name: backend class}`` (see the module docstring)."""
 
 
+def check_parameter_dependence(parameter_names, linear, quadratic=None):
+    """
+    Raises a ValueError if some SMEFT parameters have no effect on the fitted
+    data, i.e. all their linear and quadratic responses vanish after cuts.
+    Such parameters are unconstrained: their posterior is the prior, and the
+    analytic fit fails on a singular matrix.
+
+    Parameters
+    ----------
+    parameter_names: list[str]
+
+    linear: np.ndarray, shape (n_params, n_data)
+
+    quadratic: np.ndarray, shape (n_params, n_params, n_data), optional
+    """
+    affects_data = np.any(linear != 0, axis=-1)
+    if quadratic is not None:
+        # parameter i enters the quadratic term through Q_ij or Q_ji
+        affects_data |= np.any(quadratic != 0, axis=(1, 2))
+        affects_data |= np.any(quadratic != 0, axis=(0, 2))
+
+    missing = [name for name, ok in zip(parameter_names, affects_data) if not ok]
+    if missing:
+        raise ValueError(
+            f"The SMEFT parameters {missing} do not affect any of the fitted data "
+            "points (all their responses vanish after cuts). Check their names and "
+            "linear_combination, and the datasets with a smeft_order."
+        )
+
+
 # ---------------------------------------------------------------------------
 # Providers
 # ---------------------------------------------------------------------------
@@ -219,6 +249,10 @@ def smeft_corrections(data, dataset_inputs, smeft_settings) -> SMEFTCorrections:
             ],
             axis=-1,
         )
+
+    check_parameter_dependence(
+        [p["name"] for p in parameters], linear, quadratic
+    )
 
     return SMEFTCorrections(
         parameter_names=tuple(p["name"] for p in parameters),

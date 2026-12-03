@@ -53,16 +53,8 @@ smeft_settings:
 # Loss function specs
 #####################
 
-# Required by the likelihood, but constant with a fixed PDF: keep them switched off.
-positivity:
-  posdatasets:
-  - {dataset: NNPDF_POS_2P24GEV_F2U, variant: None, maxlambda: 1e6}
-
-positivity_penalty_settings:
-  positivity_penalty: false
-
-integrability_settings:
-  integrability: false
+# No positivity or integrability settings: with a fixed PDF they would be
+# constant, and they are switched off anyway.
 
 use_t0_covmat: true                    # Use the t0 covariance matrix in the chi2.
 t0pdfset: NNPDF40_nnlo_as_01180        # The PDF used to build the t0 covariance matrix.
