@@ -4,6 +4,8 @@ colibri.theory_penalties.py
 Module for the Lagrange penalties terms added to the Likelihood / Loss function.
 """
 
+import logging
+
 import jax
 import jax.numpy as jnp
 
@@ -11,6 +13,17 @@ from colibri.theory_predictions import pred_funcs_from_dataset, OP
 from colibri.utils import mask_fktable_array, closest_indices
 
 from validphys.fkparser import load_fktable
+
+log = logging.getLogger(__name__)
+
+
+def is_fixed_pdf(pdf_model):
+    """
+    True if the PDF model has no free parameters (e.g. ``fixed_pdf``).
+    The positivity and integrability penalties are then a constant, so they
+    are switched off (see integrability_penalty and colibri.likelihood).
+    """
+    return pdf_model is not None and pdf_model.n_parameters == 0
 
 
 def positivity_fast_kernel_arrays(posdatasets, flavour_indices=None):
@@ -146,13 +159,19 @@ def make_penalty_posdata(posdatasets, FIT_XGRID, flavour_indices=None):
     return pos_penalties
 
 
-def integrability_penalty(integrability_settings, FIT_XGRID):
+def integrability_penalty(integrability_settings, FIT_XGRID, pdf_model=None):
     """
     Compute the integrability penalty to be added to the loss function.
 
     Parameters
     ----------
     integrability_settings: colibri.core.IntegrabilitySettings
+
+    FIT_XGRID: array-like
+
+    pdf_model: pdf_model.PDFModel, optional
+        If the PDF model has no free parameters (e.g. ``fixed_pdf``) the
+        penalty would be a constant: it is switched off with a warning.
 
     Returns
     -------
@@ -161,6 +180,13 @@ def integrability_penalty(integrability_settings, FIT_XGRID):
     """
 
     if not integrability_settings.integrability:
+        return lambda pdf: jnp.array([0])
+
+    if is_fixed_pdf(pdf_model):
+        log.warning(
+            "The PDF model has no free parameters (fixed PDF): the integrability "
+            "penalty is switched off."
+        )
         return lambda pdf: jnp.array([0])
 
     # only select the subset of specified flavours

@@ -71,7 +71,7 @@ blackjax_settings = {
 
 
 @pytest.mark.parametrize("pos_penalty", [True, False])
-def test_blackjax_fit(pos_penalty):
+def test_blackjax_fit(pos_penalty, tmp_path):
     forward_map = FKTableForwardMap(
         lambda pdf, fk: jnp.zeros(len(MOCK_PDF_MODEL.param_names)),
         pdf_model=MOCK_PDF_MODEL,
