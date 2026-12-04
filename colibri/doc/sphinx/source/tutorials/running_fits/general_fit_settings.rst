@@ -42,3 +42,29 @@ corresponding constraint switched off.
 
 * ``alpha``: Defaults to ``1e-07``.
 * ``lambda_positivity``: Defaults to ``3000``.
+
+
+.. _running_integrability:
+
+Imposing Integrability Constraints on a Fit
+-------------------------------------------
+
+To impose integrability constraints on a Colibri PDF fit
+you need to include the following settings:
+
+.. code-block::
+
+  integrability_settings:
+    integrability: true
+    integrability_specs:
+        lambda_integrability: 50
+        evolution_flavours: [T3, T8, g]
+
+``integrability_settings``
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+* ``lambda_integrability``: The strength of the integrability penalty.
+* ``evolution_flavours``: The flavours to which the integrability penalty will be applied.
+
+To read about how integrability is related to the likelihood function refer to
+:ref:`this section <integrability-theory>`.
