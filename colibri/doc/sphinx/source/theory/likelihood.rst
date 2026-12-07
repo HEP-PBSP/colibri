@@ -63,6 +63,8 @@ given by 10 points logarithmically spaced between :math:`5 \cdot 10^{-7}`  and
 For a detailed description on how to include the positivity constraints in the likelihood
 function during a fit see :ref:`this tutorial <running_positivity>`.
 
+.. _integrability-theory:
+
 Integrability Constraints
 ^^^^^^^^^^^^^^^^^^^^^^^^^
 Integrability constraints are implemented in Colibri by adding the following penalty term
