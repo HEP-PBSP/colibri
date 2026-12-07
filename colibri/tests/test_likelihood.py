@@ -541,3 +541,71 @@ def test_LogLikelihood_get_pos_pass():
     log_likelihood_class.penalty_posdata = MagicMock(return_value=jnp.array([1e-10]))
     pos_pass = log_likelihood_class.get_pos_pass(params)
     assert pos_pass == True
+
+
+def test_positivity_penalty_switched_off_for_fixed_pdf(caplog):
+    """
+    With a PDF model without parameters (e.g. fixed_pdf) the positivity
+    penalty is switched off by both likelihood providers.
+    """
+    fixed_pdf_model = MagicMock()
+    fixed_pdf_model.n_parameters = 0
+    positivity_penalty_settings = {
+        "positivity_penalty": True,
+        "alpha": 1e-7,
+        "lambda_positivity": 1000,
+    }
+
+    log_like = log_likelihood(
+        MOCK_CENTRAL_COVMAT_INDEX,
+        fixed_pdf_model,
+        TEST_FORWARD_MAP_DIS,
+        TEST_FK_ARRAYS,
+        TEST_POS_FK_ARRAYS,
+        MOCK_PENALTY_POSDATA,
+        positivity_penalty_settings=positivity_penalty_settings,
+        integrability_penalty=integrability_penalty,
+    )
+    assert log_like.positivity_penalty_settings["positivity_penalty"] is False
+    assert "positivity penalty is switched off" in caplog.text
+    # the runcard settings are not modified in place
+    assert positivity_penalty_settings["positivity_penalty"] is True
+
+    mc_pd = MCPseudodata(
+        pseudodata=jnp.array([1.0, 2.0]),
+        training_indices=jnp.array([0, 1]),
+        validation_indices=jnp.array([]),
+        trval_split=False,
+    )
+    train_loglike, val_loglike = mc_log_likelihood(
+        mc_pd,
+        jnp.eye(2),
+        fixed_pdf_model,
+        TEST_FORWARD_MAP_DIS,
+        TEST_FK_ARRAYS,
+        TEST_POS_FK_ARRAYS,
+        MOCK_PENALTY_POSDATA,
+        positivity_penalty_settings,
+        integrability_penalty,
+    )
+    assert train_loglike.positivity_penalty_settings["positivity_penalty"] is False
+    assert val_loglike.positivity_penalty_settings["positivity_penalty"] is False
+
+
+def test_positivity_penalty_kept_for_fitted_pdf():
+    positivity_penalty_settings = {
+        "positivity_penalty": True,
+        "alpha": 1e-7,
+        "lambda_positivity": 1000,
+    }
+    log_like = log_likelihood(
+        MOCK_CENTRAL_COVMAT_INDEX,
+        MOCK_PDF_MODEL,
+        TEST_FORWARD_MAP_DIS,
+        TEST_FK_ARRAYS,
+        TEST_POS_FK_ARRAYS,
+        MOCK_PENALTY_POSDATA,
+        positivity_penalty_settings=positivity_penalty_settings,
+        integrability_penalty=integrability_penalty,
+    )
+    assert log_like.positivity_penalty_settings["positivity_penalty"] is True

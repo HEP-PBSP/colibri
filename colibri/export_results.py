@@ -277,6 +277,13 @@ def write_replicas(
     pdf_model: pdf_model.PDFModel
         The PDF model used in the fit.
     """
+    if not getattr(pdf_model, "export_grids", True):
+        log.info(
+            f"PDF model {type(pdf_model).__name__} has export_grids=False: "
+            "no PDF replicas written."
+        )
+        return
+
     # create replicas folder if it does not exist
     replicas_path = Path(output_path) / "replicas"
     replicas_path.mkdir(parents=True, exist_ok=True)

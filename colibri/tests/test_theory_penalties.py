@@ -134,6 +134,26 @@ def test_integrability_penalty_integrability():
     assert jnp.sum(penalty, axis=-1) == expected_penalty
 
 
+def test_integrability_penalty_fixed_pdf(caplog):
+    """With a PDF model without parameters the penalty is switched off."""
+    integrability_settings = MagicMock()
+    integrability_settings.integrability = True
+    integrability_settings.integrability_specs = {
+        "evolution_flavours": [1, 2],
+        "lambda_integrability": 2.0,
+        "integrability_xgrid": [0.1, 0.2],
+    }
+    pdf_model = MagicMock()
+    pdf_model.n_parameters = 0
+
+    penalty_fn = integrability_penalty(
+        integrability_settings, jnp.array([0.1, 0.2]), pdf_model
+    )
+
+    assert jnp.sum(penalty_fn(jnp.ones((14, 50)))) == 0
+    assert "integrability penalty is switched off" in caplog.text
+
+
 def test_integrability_penalty_raises_error():
     """
     Tests that the error is raised as should in the integrability penalty function.
