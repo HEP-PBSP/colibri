@@ -54,10 +54,7 @@ t0pdfset: NNPDF40_nnlo_as_01180         # The t0 PDF used to build the t0 covari
 external_likelihood:
   tikhonov_regularisation:
     path: colibri/examples/les_houches_example/les_houches_example/tikhonov_regularisation.py
-
-l2_regularisation_settings:
-  l2_regularisation: True
-  l2_lambda: 1.1e-9
+    l2_lambda: 1.1e-9
 
 ###################
 # Methodology specs
