@@ -8,8 +8,7 @@
 # Output folder (created in the current directory): lh_smeft_fit_closure_test/
 # Evolve with:   evolve_fit lh_smeft_fit_closure_test
 #
-# The pseudodata are SM predictions, so the Wilson coefficients should come out
-# compatible with zero.
+# The pseudodata include a fixed SMEFT shift from the coefficients below.
 ################################################################################
 
 meta: 'Les Houches model + SMEFT: UltraNest fit of the PDF and two Wilson coefficients, level 0 closure test.'
@@ -37,6 +36,16 @@ closure_test_level: 0                  # False: experimental data; 0: pseudodata
                                        # 1: pseudodata with noise.
 closure_test_pdf: LH_PARAM_20250519    # PDF used to generate the pseudodata (ignored if
                                        # closure_test_level is False).
+
+# For each dataset with smeft_order, multiply the fixed-PDF prediction by its
+# SMEFT K-factor before adding noise. Omit this block for SM pseudodata.
+closure_test_smeft_settings:
+  backend: simunet
+  parameters:
+  - {name: OtG, value: 1.0}
+  - name: Y
+    value: 0.1
+    linear_combination: {Olq1: 1.51606, Oed: -6.0606, Oeu: 12.1394, Olu: 6.0606, Old: -3.0394, Oqe: 3.0394}
 
 ################
 # SMEFT settings

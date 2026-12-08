@@ -728,11 +728,19 @@ class colibriConfig(Config):
                 - name: Y
                   linear_combination: {Olq1: 1.51606, Oed: -6.0606}
         """
+        return self._parse_smeft_settings(settings, "smeft_settings")
+
+    def parse_closure_test_smeft_settings(self, settings):
+        """Parse the SMEFT parameters and their fixed values for pseudodata."""
+        return self._parse_smeft_settings(settings, "closure_test_smeft_settings")
+
+    def _parse_smeft_settings(self, settings, section):
+        closure_test = section == "closure_test_smeft_settings"
         known_keys = {"backend", "parameters"}
         kdiff = settings.keys() - known_keys
         for k in kdiff:
             log.warning(
-                ConfigError(f"Key '{k}' in smeft_settings not known.", k, known_keys)
+                ConfigError(f"Key '{k}' in {section} not known.", k, known_keys)
             )
 
         backend = settings.get("backend", "simunet")
@@ -741,24 +749,23 @@ class colibriConfig(Config):
                 f"Unknown SMEFT backend '{backend}'.", backend, SMEFT_BACKENDS.keys()
             )
 
-        # Fit parameters
         raw_parameters = settings.get("parameters")
         if not raw_parameters:
-            raise ConfigError(
-                "smeft_settings must define a non-empty 'parameters' list."
-            )
+            raise ConfigError(f"{section} must define a non-empty 'parameters' list.")
 
         parameters = []
         for par in raw_parameters:
             if not isinstance(par, dict) or "name" not in par:
                 raise ConfigError(
-                    f"Each entry of smeft_settings 'parameters' must be a mapping with a 'name', got {par}."
+                    f"Each entry of {section} 'parameters' must be a mapping with a 'name', got {par}."
                 )
             par_keys = {"name", "linear_combination"}
+            if closure_test:
+                par_keys.add("value")
             for k in par.keys() - par_keys:
                 log.warning(
                     ConfigError(
-                        f"Key '{k}' in smeft_settings parameter '{par['name']}' not known.",
+                        f"Key '{k}' in {section} parameter '{par['name']}' not known.",
                         k,
                         par_keys,
                     )
@@ -769,15 +776,21 @@ class colibriConfig(Config):
                     f"'linear_combination' of SMEFT parameter '{par['name']}' must be a mapping."
                 )
             name = str(par["name"])
-            parameters.append(
-                {
-                    "name": name,
-                    "linear_combination": {
-                        str(op): float(coeff)
-                        for op, coeff in (linear_combination or {name: 1.0}).items()
-                    },
-                }
-            )
+            parameter = {
+                "name": name,
+                "linear_combination": {
+                    str(op): float(coeff)
+                    for op, coeff in (linear_combination or {name: 1.0}).items()
+                },
+            }
+            if closure_test:
+                value = par.get("value")
+                if not isinstance(value, float):
+                    raise ConfigError(
+                        f"SMEFT contamination parameter '{name}' requires a float value."
+                    )
+                parameter["value"] = value
+            parameters.append(parameter)
 
         names = [p["name"] for p in parameters]
         duplicates = {n for n in names if names.count(n) > 1}
@@ -795,7 +808,7 @@ class colibriConfig(Config):
         As validphys' parse_dataset_input, plus the optional ``smeft_order`` key:
         the perturbative order of the SMEFT K-factors (e.g. ``EFT_LO`` or
         ``EFT_NLO`` for SIMUnet). Datasets with the key receive a SMEFT
-        correction when ``forward_map_type: smeft``; the others are SM only.
+        correction in SMEFT fits or contaminated closure tests.
 
         Example
         -------
@@ -821,7 +834,12 @@ class colibriConfig(Config):
         return dataset_input
 
     @explicit_node
-    def produce_forward_map(self, dataset_inputs, forward_map_type: str = "fktable"):
+    def produce_forward_map(
+        self,
+        dataset_inputs,
+        forward_map_type: str = "fktable",
+        closure_test_smeft_settings=None,
+    ):
         """
         Produces the forward_map node in the reportengine dag, according to
         the ``forward_map_type`` runcard key:
@@ -829,7 +847,11 @@ class colibriConfig(Config):
         - ``fktable`` (default): colibri.forward_map.fktable_forward_map
         - ``smeft``: colibri.forward_map.smeft_forward_map, requires ``smeft_settings``
         """
-        if forward_map_type != "smeft" and smeft_orders(dataset_inputs):
+        if (
+            forward_map_type != "smeft"
+            and closure_test_smeft_settings is None
+            and smeft_orders(dataset_inputs)
+        ):
             log.warning(
                 "Some dataset_inputs have a smeft_order, but forward_map_type is not "
                 "smeft: no SMEFT correction is applied."
@@ -847,7 +869,10 @@ class colibriConfig(Config):
 
     @explicit_node
     def produce_commondata_tuple(
-        self, closure_test_level=False, use_fitcommondata=False
+        self,
+        closure_test_level=False,
+        use_fitcommondata=False,
+        closure_test_smeft_settings=None,
     ):
         """
         Produces a commondata tuple node in the reportengine dag
@@ -863,6 +888,10 @@ class colibriConfig(Config):
             )
 
         if closure_test_level is False:
+            if closure_test_smeft_settings is not None:
+                raise ConfigError(
+                    "closure_test_smeft_settings requires closure_test_level 0 or 1."
+                )
             return commondata_utils.experimental_commondata_tuple
         elif closure_test_level == 0:
             return commondata_utils.level_0_commondata_tuple

@@ -17,6 +17,7 @@ from colibri.smeft import (
     SMEFT_BACKENDS,
     SIMUnetBackend,
     check_parameter_dependence,
+    closure_test_smeft_kfactor,
     smeft_corrections,
     smeft_orders,
 )
@@ -154,6 +155,24 @@ def test_smeft_corrections_quadratic(fake_backends):
     assert corr.quadratic.shape == (2, 2, 4)
     np.testing.assert_array_equal(corr.quadratic[..., :2], 1.0)
     np.testing.assert_array_equal(corr.quadratic[..., 2:], 0.0)
+
+
+@pytest.mark.parametrize("backend, quadratic_shift", [("fake", 0), ("fake_quad", 1)])
+def test_closure_test_smeft_kfactor(fake_backends, backend, quadratic_shift):
+    data = _mock_data(
+        _mock_dataset("SMEFT_DS", ndata=3, cuts=[0, 2]),
+        _mock_dataset("SM_DS", ndata=1),
+    )
+    inputs = _dataset_inputs("SMEFT_DS", "SM_DS")
+    settings = _settings(backend)
+    settings["parameters"][0]["value"] = 2.0
+    settings["parameters"][1]["value"] = -1.0
+
+    assert closure_test_smeft_kfactor(data, inputs) is None
+    np.testing.assert_allclose(
+        closure_test_smeft_kfactor(data, inputs, settings),
+        [-9 + quadratic_shift, -7 + quadratic_shift, 1],
+    )
 
 
 def test_smeft_corrections_without_smeft_datasets(fake_backends):
@@ -312,3 +331,43 @@ def test_smeft_corrections_from_api(fake_backends):
 
     assert corr.parameter_names == ("OtG",)
     assert corr.linear.shape == (1, fk_arrays[0][0].shape[0])
+
+
+@pytest.mark.parametrize("level", [0, 1])
+def test_smeft_closure_pseudodata_from_api(fake_simunet, monkeypatch, level):
+    """Closure data and its noisy version share the same injected shift."""
+    from colibri.api import API
+    from colibri.tests.conftest import CLOSURE_TEST_PDFSET, T0_PDFSET, TEST_DATASETS
+    from simunet.loader import SIMUnetLoader
+
+    inputs = {
+        **TEST_DATASETS,
+        **CLOSURE_TEST_PDFSET,
+        **T0_PDFSET,
+        "closure_test_level": level,
+    }
+    unshifted = API.commondata_tuple(**inputs)[0].central_values
+    central = API.commondata_tuple(**{**inputs, "closure_test_level": 0})[
+        0
+    ].central_values
+    ndata = API.data(**inputs).datasets[0].commondata.ndata
+    factors = {
+        "EFT_LO": {"SM": [2.0] * ndata, "OtG": [1.0] * ndata, "Olq1": [4.0] * ndata}
+    }
+    monkeypatch.setattr(
+        SIMUnetLoader, "load_simu_factors", staticmethod(lambda path: factors)
+    )
+    inputs["dataset_inputs"] = [
+        {**inputs["dataset_inputs"][0], "smeft_order": "EFT_LO"},
+        *inputs["dataset_inputs"][1:],
+    ]
+    shifted = API.commondata_tuple(
+        **inputs,
+        closure_test_smeft_settings={
+            "parameters": [
+                {"name": "OtG", "value": 0.5},
+                {"name": "Y", "value": -0.1, "linear_combination": {"Olq1": 0.5}},
+            ],
+        },
+    )
+    np.testing.assert_allclose(shifted[0].central_values, unshifted + 0.15 * central)
