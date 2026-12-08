@@ -38,6 +38,7 @@ def level_0_commondata_tuple(
     fast_kernel_arrays,
     flavour_indices=None,
     fill_fk_xgrid_with_zeros=False,
+    closure_test_smeft_kfactor=None,
 ):
     """
     Returns a tuple (validphys nodes should be immutable)
@@ -69,6 +70,9 @@ def level_0_commondata_tuple(
     fill_fk_xgrid_with_zeros: bool, default is False
         Must match the value used to build ``fast_kernel_arrays``.
 
+    closure_test_smeft_kfactor: np.ndarray, optional
+        Multiplicative SMEFT correction in cut dataset order.
+
     Returns
     -------
     tuple
@@ -76,22 +80,23 @@ def level_0_commondata_tuple(
     """
 
     fake_data = []
+    offset = 0
     for cd, ds, fk_dataset in zip(
         experimental_commondata_tuple, data.datasets, fast_kernel_arrays
     ):
         if cd.setname != ds.name:
             raise RuntimeError(f"commondata {cd} does not correspond to dataset {ds}")
-        # replace central values with theory prediction from `closure_test_pdf`
-        fake_data.append(
-            cd.with_central_value(
-                make_pred_dataset(
-                    ds,
-                    FIT_XGRID,
-                    flavour_indices=flavour_indices,
-                    fill_fk_xgrid_with_zeros=fill_fk_xgrid_with_zeros,
-                )(closure_test_central_pdf_grid, fk_dataset)
-            )
-        )
+        prediction = make_pred_dataset(
+            ds,
+            FIT_XGRID,
+            flavour_indices=flavour_indices,
+            fill_fk_xgrid_with_zeros=fill_fk_xgrid_with_zeros,
+        )(closure_test_central_pdf_grid, fk_dataset)
+        if closure_test_smeft_kfactor is not None:
+            end = offset + len(prediction)
+            prediction = prediction * closure_test_smeft_kfactor[offset:end]
+            offset = end
+        fake_data.append(cd.with_central_value(prediction))
     return tuple(fake_data)
 
 

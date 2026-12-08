@@ -195,7 +195,7 @@ def smeft_corrections(data, dataset_inputs, smeft_settings) -> SMEFTCorrections:
     orders = smeft_orders(dataset_inputs)
     if not orders:
         raise ValueError(
-            "forward_map_type is smeft, but no dataset has a SMEFT correction. "
+            "No dataset has a SMEFT correction. "
             "Add e.g. `smeft_order: EFT_NLO` to the relevant dataset_inputs entries."
         )
 
@@ -257,3 +257,16 @@ def smeft_corrections(data, dataset_inputs, smeft_settings) -> SMEFTCorrections:
         linear=linear,
         quadratic=quadratic,
     )
+
+
+def closure_test_smeft_kfactor(data, dataset_inputs, closure_test_smeft_settings=None):
+    """Return the fixed SMEFT K-factor in cut dataset order for pseudodata."""
+    if closure_test_smeft_settings is None:
+        return None
+
+    corrections = smeft_corrections(data, dataset_inputs, closure_test_smeft_settings)
+    values = np.asarray([p["value"] for p in closure_test_smeft_settings["parameters"]])
+    kfactor = 1.0 + values @ corrections.linear
+    if corrections.quadratic is not None:
+        kfactor += np.einsum("i,j,ijn->n", values, values, corrections.quadratic)
+    return kfactor
