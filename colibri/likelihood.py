@@ -1,7 +1,7 @@
 """
 colibri.likelihood.py
 
-Module containing the likelihood class for the colibri fit.
+Module containing the likelihood class for the Colibri fit.
 """
 
 from functools import partial
@@ -31,7 +31,7 @@ class LogLikelihood(object):
         penalty_posdata,
         positivity_penalty_settings,
         integrability_penalty,
-        l2_penalty
+        external_likelihoods,
     ):
         """
         Parameters
@@ -61,7 +61,7 @@ class LogLikelihood(object):
         self.penalty_posdata = penalty_posdata
         self.positivity_penalty_settings = positivity_penalty_settings
         self.integrability_penalty = integrability_penalty
-        self.l2_penalty = l2_penalty
+        self.external_likelihoods = tuple(external_likelihoods)
 
         self.forward_map = forward_map
 
@@ -169,6 +169,7 @@ class LogLikelihood(object):
             Log-likelihood, or (log-likelihood, positivity pass) if return_pos.
         """
         predictions, pdf = self.forward_map(fast_kernel_arrays, params)
+        all_predictions = predictions
         # Select only the data relevant for this likelihood
         # Especially important when using a training/validation split
         predictions = predictions[self.central_values_idx]
@@ -194,15 +195,13 @@ class LogLikelihood(object):
             axis=-1,
         )
 
-        l2_penalty = jnp.sum(
-            self.l2_penalty(
-                pdf,
-            ),
-            axis=-1
+        ext_chi2 = sum(
+            (ext.compute_likelihood(pdf, all_predictions) for ext in self.external_likelihoods),
+            jnp.array(0.0),
         )
 
         loss = -0.5 * (
-            chi2(central_values, predictions, inv_covmat) + pos_penalty + integ_penalty + l2_penalty
+            chi2(central_values, predictions, inv_covmat) + pos_penalty + integ_penalty + ext_chi2
         )
         return (loss, pos_pass) if return_pos else loss
 
@@ -216,7 +215,7 @@ def log_likelihood(
     _penalty_posdata,
     positivity_penalty_settings,
     integrability_penalty,
-    l2_penalty,
+    external_likelihoods,
 ):
     """
     Instantiates the LogLikelihood class.
@@ -233,7 +232,7 @@ def log_likelihood(
         _penalty_posdata,
         positivity_penalty_settings,
         integrability_penalty,
-        l2_penalty,
+        external_likelihoods,
     )
 
 
