@@ -6,7 +6,6 @@ Module for the Lagrange penalties terms added to the Likelihood / Loss function.
 
 import jax
 import jax.numpy as jnp
-import numpy as np
 
 from colibri.theory_predictions import pred_funcs_from_dataset, OP
 from colibri.utils import mask_fktable_array, closest_indices
