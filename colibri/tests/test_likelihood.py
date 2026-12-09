@@ -30,6 +30,28 @@ bayesian_prior = lambda x: x
 integrability_penalty = lambda pdf: jnp.array([0.0])
 
 
+class MockExternalLikelihood:
+    """Stand-in external term: a known constant chi2 contribution."""
+
+    num_data = 0
+
+    def __init__(self, value=0.7):
+        self.value = value
+
+    def compute_likelihood(self, pdf, predictions=None):
+        return jnp.array(self.value)
+
+
+external_likelihoods = [MockExternalLikelihood()]
+
+
+def ext_term(pdf, predictions=None):
+    return sum(
+        (e.compute_likelihood(pdf, predictions) for e in external_likelihoods),
+        jnp.array(0.0),
+    )
+
+
 @pytest.mark.parametrize("pos_penalty", [True, False])
 def test_LogLikelihood_class(pos_penalty):
     """
@@ -48,6 +70,7 @@ def test_LogLikelihood_class(pos_penalty):
             "lambda_positivity": 1000,
         },
         integrability_penalty=integrability_penalty,
+        external_likelihoods=external_likelihoods,
     )
 
     assert_allclose(
@@ -69,6 +92,7 @@ def test_LogLikelihood_class(pos_penalty):
         log_likelihood_class.fast_kernel_arrays, params
     )
     predictions = predictions[log_likelihood_class.central_values_idx]
+
     diff = predictions - log_likelihood_class.central_values
     chi2_val = jnp.einsum("i,ij,j", diff, log_likelihood_class.inv_covmat, diff)
 
@@ -86,7 +110,14 @@ def test_LogLikelihood_class(pos_penalty):
         else 0.0
     )
     integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
-    expected = -0.5 * (chi2_val + pos_pen + integ_pen)
+
+    # add an external chi2 term to the likelihood for testing
+    ext_chi2 = sum(
+        (e.compute_likelihood(pdf, predictions) for e in external_likelihoods),
+        jnp.array(0.0),
+    )
+
+    expected = -0.5 * (chi2_val + pos_pen + integ_pen + ext_chi2)
 
     assert_allclose(float(log_likelihood_class(params)), float(expected))
 
@@ -125,6 +156,7 @@ def test_log_likelihood(pos_penalty):
         penalty_posdata=MOCK_PENALTY_POSDATA,
         positivity_penalty_settings=POS_PENALTY_SETTINGS,
         integrability_penalty=integrability_penalty,
+        external_likelihoods=external_likelihoods,
     )
     log_like = log_likelihood(
         MOCK_CENTRAL_COVMAT_INDEX,
@@ -135,6 +167,7 @@ def test_log_likelihood(pos_penalty):
         MOCK_PENALTY_POSDATA,
         positivity_penalty_settings=POS_PENALTY_SETTINGS,
         integrability_penalty=integrability_penalty,
+        external_likelihoods=external_likelihoods,
     )
 
     assert type(log_likelihood_class) == type(log_like)
@@ -162,6 +195,7 @@ def test_log_likelihood_with_and_without_pos_penalty():
         MOCK_PENALTY_POSDATA,
         positivity_penalty_settings,
         integrability_penalty=integrability_penalty,
+        external_likelihoods=external_likelihoods,
     )
 
     # Mock the params
@@ -193,7 +227,7 @@ def test_log_likelihood_with_and_without_pos_penalty():
         axis=-1,
     )
     integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
-    expected_with_penalty = -0.5 * (chi2_val + pos_pen + integ_pen)
+    expected_with_penalty = -0.5 * (chi2_val + pos_pen + integ_pen + ext_term(pdf))
     assert float(ll_value_with_penalty) == pytest.approx(float(expected_with_penalty))
 
     # Test with positivity_penalty disabled
@@ -213,6 +247,7 @@ def test_log_likelihood_with_and_without_pos_penalty():
         MOCK_PENALTY_POSDATA,
         positivity_penalty_settings,
         integrability_penalty=integrability_penalty,
+        external_likelihoods=external_likelihoods,
     )
 
     ll_value_without_penalty = log_likelihood_class.log_likelihood(
@@ -230,7 +265,7 @@ def test_log_likelihood_with_and_without_pos_penalty():
     predictions = predictions[log_likelihood_class.central_values_idx]
     diff = predictions - log_likelihood_class.central_values
     chi2_val = jnp.einsum("i,ij,j", diff, log_likelihood_class.inv_covmat, diff)
-    expected_without_penalty = -0.5 * chi2_val
+    expected_without_penalty = -0.5 * (chi2_val + ext_term(pdf))
     assert float(ll_value_without_penalty) == pytest.approx(
         float(expected_without_penalty)
     )
@@ -272,6 +307,7 @@ def test_mc_log_likelihood_with_split(pos_penalty):
         MOCK_PENALTY_POSDATA,
         positivity_penalty_settings,
         integrability_penalty,
+        external_likelihoods,
     )
 
     # Both should be instances of LogLikelihood
@@ -304,7 +340,7 @@ def test_mc_log_likelihood_with_split(pos_penalty):
             else 0.0
         )
         integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
-        return -0.5 * (chi2_val + pos_pen + integ_pen)
+        return -0.5 * (chi2_val + pos_pen + integ_pen + ext_term(pdf))
 
     expected_train = compute_expected(train_loglike)
     expected_val = compute_expected(val_loglike)
@@ -349,6 +385,7 @@ def test_mc_log_likelihood_without_split_uses_training_for_validation(pos_penalt
         MOCK_PENALTY_POSDATA,
         positivity_penalty_settings,
         integrability_penalty,
+        external_likelihoods,
     )
 
     # As in n3fit, no held-out data means the training model is also monitored.
@@ -378,7 +415,7 @@ def test_mc_log_likelihood_without_split_uses_training_for_validation(pos_penalt
         else 0.0
     )
     integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
-    expected = -0.5 * (chi2_val + pos_pen + integ_pen)
+    expected = -0.5 * (chi2_val + pos_pen + integ_pen + ext_term(pdf))
     assert_allclose(float(train_val), float(expected))
 
     val_val = val_loglike(params)
@@ -408,6 +445,7 @@ def test_LogLikelihood_call_with_batch_idx(pos_penalty):
         penalty_posdata=MOCK_PENALTY_POSDATA,
         positivity_penalty_settings=positivity_penalty_settings,
         integrability_penalty=integrability_penalty,
+        external_likelihoods=external_likelihoods,
     )
 
     params = jnp.array([0.3, 0.4])
@@ -442,7 +480,7 @@ def test_LogLikelihood_call_with_batch_idx(pos_penalty):
         else 0.0
     )
     integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
-    expected = -0.5 * (chi2_b + pos_pen + integ_pen)
+    expected = -0.5 * (chi2_b + pos_pen + integ_pen + ext_term(pdf))
     assert_allclose(float(ll_value_batched), float(expected))
 
 
@@ -469,6 +507,7 @@ def test_LogLikelihood_call_with_batch_with_inv_cov(pos_penalty):
         penalty_posdata=MOCK_PENALTY_POSDATA,
         positivity_penalty_settings=positivity_penalty_settings,
         integrability_penalty=integrability_penalty,
+        external_likelihoods=external_likelihoods,
     )
 
     params = jnp.array([0.3, 0.4])
@@ -506,7 +545,7 @@ def test_LogLikelihood_call_with_batch_with_inv_cov(pos_penalty):
         else 0.0
     )
     integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
-    expected = -0.5 * (chi2_b + pos_pen + integ_pen)
+    expected = -0.5 * (chi2_b + pos_pen + integ_pen + ext_term(pdf))
 
     assert_allclose(float(ll_value_batched), float(expected))
 
@@ -530,6 +569,7 @@ def test_LogLikelihood_get_pos_pass():
         penalty_posdata=MOCK_PENALTY_POSDATA,
         positivity_penalty_settings=positivity_penalty_settings,
         integrability_penalty=integrability_penalty,
+        external_likelihoods=external_likelihoods,
     )
 
     params = jnp.array([0.3, 0.4])

@@ -252,6 +252,7 @@ def mc_log_likelihood(
     _penalty_posdata,
     positivity_penalty_settings,
     integrability_penalty,
+    external_likelihoods,
 ):
     """
     Instantiates the LogLikelihood class for training and validation datasets
@@ -279,6 +280,7 @@ def mc_log_likelihood(
         _penalty_posdata,
         positivity_penalty_settings,
         integrability_penalty,
+        external_likelihoods,
     )
 
     if not mc_pseudodata.trval_split:
@@ -307,6 +309,7 @@ def mc_log_likelihood(
             _penalty_posdata,
             positivity_penalty_settings,
             integrability_penalty,
+            external_likelihoods,
         )
 
     return train_loglike, val_loglike
