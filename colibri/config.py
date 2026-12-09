@@ -779,17 +779,21 @@ class colibriConfig(Config):
                 raise ConfigError(f"external_likelihood '{name}' has no 'path'.")
             entry["path"] = resolve_external_path(entry["path"])
             if not entry["path"].exists():
-                raise ConfigError(f"external_likelihood '{name}': {entry['path']} not found.")
+                raise ConfigError(
+                    f"external_likelihood '{name}': {entry['path']} not found."
+                )
             cleaned[name] = entry
         return cleaned
 
-    def produce_external_likelihoods(self, FIT_XGRID, pdf_model, external_likelihood=None):
+    def produce_external_likelihoods(
+        self, FIT_XGRID, pdf_model, external_likelihood=None
+    ):
         if external_likelihood is None:
             return []
         return load_external_likelihoods(
             external_likelihood, dict(FIT_XGRID=FIT_XGRID, pdf_model=pdf_model)
         )
-        
+
     def parse_closure_test_pdf(self, name):
         """PDF set used to generate fakedata"""
         if name == "colibri_model":

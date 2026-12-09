@@ -196,12 +196,18 @@ class LogLikelihood(object):
         )
 
         ext_chi2 = sum(
-            (ext.compute_likelihood(pdf, all_predictions) for ext in self.external_likelihoods),
+            (
+                ext.compute_likelihood(pdf, all_predictions)
+                for ext in self.external_likelihoods
+            ),
             jnp.array(0.0),
         )
 
         loss = -0.5 * (
-            chi2(central_values, predictions, inv_covmat) + pos_penalty + integ_penalty + ext_chi2
+            chi2(central_values, predictions, inv_covmat)
+            + pos_penalty
+            + integ_penalty
+            + ext_chi2
         )
         return (loss, pos_pass) if return_pos else loss
 

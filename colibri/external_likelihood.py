@@ -9,6 +9,7 @@ import logging
 
 log = logging.getLogger(__name__)
 
+
 def load_external_likelihoods(external_likelihood, available):
     """available: dict of framework objects, e.g. {"FIT_XGRID": ..., "pdf_model": ...}"""
     objs = []
@@ -29,11 +30,15 @@ def load_external_likelihoods(external_likelihood, available):
         injected = {k: v for k, v in available.items() if k in declared}
         clash = injected.keys() & entry.keys()
         if clash:
-            raise ValueError(f"'{name}': runcard keys {sorted(clash)} clash with injected objects.")
+            raise ValueError(
+                f"'{name}': runcard keys {sorted(clash)} clash with injected objects."
+            )
 
         obj = cls(**injected, **entry)
         if not callable(getattr(obj, "compute_likelihood", None)):
-            raise AttributeError(f"'{name}' must define compute_likelihood(pdf, predictions).")
+            raise AttributeError(
+                f"'{name}' must define compute_likelihood(pdf, predictions)."
+            )
         objs.append(obj)
 
         log.info("Running with external likelihood '%s' from script %s", name, path)
