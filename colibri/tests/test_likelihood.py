@@ -19,6 +19,7 @@ from colibri.tests.conftest import (
     TEST_FK_ARRAYS,
     TEST_FORWARD_MAP_DIS,
     TEST_POS_FK_ARRAYS,
+    MOCK_EXTERNAL_LIKELIHOOD,
 )
 from colibri.data_batch import BatchSpec
 
@@ -30,24 +31,9 @@ bayesian_prior = lambda x: x
 integrability_penalty = lambda pdf: jnp.array([0.0])
 
 
-class MockExternalLikelihood:
-    """Stand-in external term: a known constant chi2 contribution."""
-
-    num_data = 0
-
-    def __init__(self, value=0.7):
-        self.value = value
-
-    def compute_likelihood(self, pdf, predictions=None):
-        return jnp.array(self.value)
-
-
-external_likelihoods = [MockExternalLikelihood()]
-
-
 def ext_term(pdf, predictions=None):
     return sum(
-        (e.compute_likelihood(pdf, predictions) for e in external_likelihoods),
+        (e.compute_likelihood(pdf, predictions) for e in MOCK_EXTERNAL_LIKELIHOOD),
         jnp.array(0.0),
     )
 
@@ -70,7 +56,7 @@ def test_LogLikelihood_class(pos_penalty):
             "lambda_positivity": 1000,
         },
         integrability_penalty=integrability_penalty,
-        external_likelihoods=external_likelihoods,
+        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
     )
 
     assert_allclose(
@@ -113,7 +99,7 @@ def test_LogLikelihood_class(pos_penalty):
 
     # add an external chi2 term to the likelihood for testing
     ext_chi2 = sum(
-        (e.compute_likelihood(pdf, predictions) for e in external_likelihoods),
+        (e.compute_likelihood(pdf, predictions) for e in MOCK_EXTERNAL_LIKELIHOOD),
         jnp.array(0.0),
     )
 
@@ -156,7 +142,7 @@ def test_log_likelihood(pos_penalty):
         penalty_posdata=MOCK_PENALTY_POSDATA,
         positivity_penalty_settings=POS_PENALTY_SETTINGS,
         integrability_penalty=integrability_penalty,
-        external_likelihoods=external_likelihoods,
+        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
     )
     log_like = log_likelihood(
         MOCK_CENTRAL_COVMAT_INDEX,
@@ -167,7 +153,7 @@ def test_log_likelihood(pos_penalty):
         MOCK_PENALTY_POSDATA,
         positivity_penalty_settings=POS_PENALTY_SETTINGS,
         integrability_penalty=integrability_penalty,
-        external_likelihoods=external_likelihoods,
+        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
     )
 
     assert type(log_likelihood_class) == type(log_like)
@@ -195,7 +181,7 @@ def test_log_likelihood_with_and_without_pos_penalty():
         MOCK_PENALTY_POSDATA,
         positivity_penalty_settings,
         integrability_penalty=integrability_penalty,
-        external_likelihoods=external_likelihoods,
+        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
     )
 
     # Mock the params
@@ -247,7 +233,7 @@ def test_log_likelihood_with_and_without_pos_penalty():
         MOCK_PENALTY_POSDATA,
         positivity_penalty_settings,
         integrability_penalty=integrability_penalty,
-        external_likelihoods=external_likelihoods,
+        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
     )
 
     ll_value_without_penalty = log_likelihood_class.log_likelihood(
@@ -307,7 +293,7 @@ def test_mc_log_likelihood_with_split(pos_penalty):
         MOCK_PENALTY_POSDATA,
         positivity_penalty_settings,
         integrability_penalty,
-        external_likelihoods,
+        MOCK_EXTERNAL_LIKELIHOOD,
     )
 
     # Both should be instances of LogLikelihood
@@ -385,7 +371,7 @@ def test_mc_log_likelihood_without_split_uses_training_for_validation(pos_penalt
         MOCK_PENALTY_POSDATA,
         positivity_penalty_settings,
         integrability_penalty,
-        external_likelihoods,
+        MOCK_EXTERNAL_LIKELIHOOD,
     )
 
     # As in n3fit, no held-out data means the training model is also monitored.
@@ -445,7 +431,7 @@ def test_LogLikelihood_call_with_batch_idx(pos_penalty):
         penalty_posdata=MOCK_PENALTY_POSDATA,
         positivity_penalty_settings=positivity_penalty_settings,
         integrability_penalty=integrability_penalty,
-        external_likelihoods=external_likelihoods,
+        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
     )
 
     params = jnp.array([0.3, 0.4])
@@ -507,7 +493,7 @@ def test_LogLikelihood_call_with_batch_with_inv_cov(pos_penalty):
         penalty_posdata=MOCK_PENALTY_POSDATA,
         positivity_penalty_settings=positivity_penalty_settings,
         integrability_penalty=integrability_penalty,
-        external_likelihoods=external_likelihoods,
+        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
     )
 
     params = jnp.array([0.3, 0.4])
@@ -569,7 +555,7 @@ def test_LogLikelihood_get_pos_pass():
         penalty_posdata=MOCK_PENALTY_POSDATA,
         positivity_penalty_settings=positivity_penalty_settings,
         integrability_penalty=integrability_penalty,
-        external_likelihoods=external_likelihoods,
+        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
     )
 
     params = jnp.array([0.3, 0.4])

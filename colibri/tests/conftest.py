@@ -363,6 +363,21 @@ Mock penalty_posdata function for testing purposes.
 """
 
 
+class MockExternalLikelihood:
+    """Stand-in external term: a known constant chi2 contribution."""
+
+    num_data = 0
+
+    def __init__(self, value=0.7):
+        self.value = value
+
+    def compute_likelihood(self, pdf, predictions=None):
+        return jnp.array(self.value)
+
+
+MOCK_EXTERNAL_LIKELIHOOD = [MockExternalLikelihood()]
+
+
 TEST_PRIOR_SETTINGS_UNIFORM = PriorSettings(
     **{
         "prior_distribution": "uniform_parameter_prior",
