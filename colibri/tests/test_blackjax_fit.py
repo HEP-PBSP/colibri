@@ -26,6 +26,7 @@ from colibri.tests.conftest import (
     TEST_FK_ARRAYS,
     TEST_POS_FK_ARRAYS,
     TEST_XGRID,
+    MOCK_EXTERNAL_LIKELIHOOD,
 )
 
 from colibri.core import BlackJAXFit, BayesianPrior
@@ -90,6 +91,7 @@ def test_blackjax_fit(pos_penalty):
             "lambda_positivity": 1000,
         },
         integrability_penalty=integrability_penalty,
+        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
     )
 
     fit_result = blackjax_fit(
