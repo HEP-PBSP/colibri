@@ -18,7 +18,7 @@ from colibri.tests.conftest import (
     TEST_FK_ARRAYS,
     TEST_POS_FK_ARRAYS,
     TEST_XGRID,
-    MOCK_EXTERNAL_LIKELIHOOD,
+    MOCK_EXTERNAL_LOGLIKELIHOOD,
 )
 from colibri.ultranest_fit import UltranestFit, run_ultranest_fit, ultranest_fit
 from colibri.likelihood import LogLikelihood
@@ -86,7 +86,7 @@ def test_ultranest_fit(pos_penalty):
             "lambda_positivity": 1000,
         },
         integrability_penalty=integrability_penalty,
-        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
+        external_loglikelihoods=MOCK_EXTERNAL_LOGLIKELIHOOD,
     )
 
     fit_result = ultranest_fit(
@@ -130,7 +130,7 @@ def test_ultranest_fit_vectorized(pos_penalty):
             "lambda_positivity": 1000,
         },
         integrability_penalty=integrability_penalty,
-        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
+        external_loglikelihoods=MOCK_EXTERNAL_LOGLIKELIHOOD,
     )
 
     fit_result = ultranest_fit(
@@ -183,7 +183,7 @@ def test_ultranest_fit_with_SliceSampler(pos_penalty):
             "lambda_positivity": 1000,
         },
         integrability_penalty=integrability_penalty,
-        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
+        external_loglikelihoods=MOCK_EXTERNAL_LOGLIKELIHOOD,
     )
 
     fit_result = ultranest_fit(
@@ -236,7 +236,7 @@ def test_ultranest_fit_with_popSliceSampler(pos_penalty):
             "lambda_positivity": 1000,
         },
         integrability_penalty=integrability_penalty,
-        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
+        external_loglikelihoods=MOCK_EXTERNAL_LOGLIKELIHOOD,
     )
 
     fit_result = ultranest_fit(
@@ -293,7 +293,7 @@ def test_ultranest_fit_with_sampler_plot(mock_sampler_class, pos_penalty):
             "lambda_positivity": 1000,
         },
         integrability_penalty=integrability_penalty,
-        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
+        external_loglikelihoods=MOCK_EXTERNAL_LOGLIKELIHOOD,
     )
 
     # Mock the sampler instance
@@ -358,7 +358,7 @@ def test_ultranest_fit_caps_n_posterior_samples(mock_sampler_class, caplog):
             "lambda_positivity": 1000,
         },
         integrability_penalty=integrability_penalty,
-        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
+        external_loglikelihoods=MOCK_EXTERNAL_LOGLIKELIHOOD,
     )
 
     n_ultranest_samples = 20

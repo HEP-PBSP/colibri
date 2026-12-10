@@ -1,21 +1,21 @@
 .. _external-likelihood:
 
-####################################
-Implementing an External Likelihood
-####################################
+#######################################
+Implementing an External log-Likelihood
+#######################################
 
-In some cases, you may want to add an extra term to the :ref:`likelihood function <likelihood>`,
+In some cases, you may want to add an extra term to the :ref:`log-likelihood function <likelihood>`,
 for example to impose some form of regularisation.
 
-In Colibri, this can be done by defining an external likelihood script, which must
-define a **class** for the extra likelihood term, and a **method** that returns the
-likelihood.
+In Colibri, this can be done by defining an external log-likelihood script, which must
+define a **class** for the extra log-likelihood term, and a **method** that returns the
+log-likelihood.
 
 **************************************************
 Example: Tikhonov Regularisation on a Linear Model
 **************************************************
 
-In this example, we look at implementing a regularising term to the likelihood for a
+In this example, we look at implementing a regularising term to the log-likelihood for a
 :ref:`linear model <linear-model>`. Specifically, we apply second order Tikhonov
 regularisation :cite:`Aster2013`, which involves adding the following term to the
 :math:`\chi^2`:
@@ -23,7 +23,7 @@ regularisation :cite:`Aster2013`, which involves adding the following term to th
 .. math::
     :label: eq-L2-regularisation
 
-    \lambda_{tik}^2 |L_2\mathbf{f}|^2
+    -\frac{1}{2} \lambda_{tik}^2 |L_2\mathbf{f}|^2
 
 where :math:`L_2` is a *roughening matrix*, defined as
 
@@ -39,7 +39,7 @@ where :math:`L_2` is a *roughening matrix*, defined as
     \end{bmatrix}.
 
 
-This extra term can be added to the native :math:`\chi^2` in Colibri by including
+This extra term can be added to the native log-likelihood in Colibri by including
 a python script as the following, which we call ``tikhonov_regularisation.py``.
 
 .. code-block:: python
@@ -47,7 +47,7 @@ a python script as the following, which we call ``tikhonov_regularisation.py``.
     """
     wmin.tikhonov_regularisation.py
 
-    This module is an example implementation of the Tikhonov regularisation as an external likelihood.
+    This module is an example implementation of the Tikhonov regularisation as an external log-likelihood.
 
     """
 
@@ -91,7 +91,7 @@ a python script as the following, which we call ``tikhonov_regularisation.py``.
             self.L2 = jnp.asarray(_second_order_roughening_matrix(FIT_XGRID)) # (Nx-2, Nx)
 
 
-        def compute_likelihood(self, pdf, predictions=None):
+        def compute_loglikelihood(self, pdf, predictions=None):
             """
             Parameters
             ----------
@@ -104,20 +104,20 @@ a python script as the following, which we call ``tikhonov_regularisation.py``.
                 Array of shape (Nfl,)
             """
             rough = pdf @ self.L2.T  # (Nfl, Nx-2)
-            return self.l2_lambda**2 * jnp.sum(rough**2, axis=(-2, -1))
+            return -0.5 * self.l2_lambda**2 * jnp.sum(rough**2, axis=(-2, -1))
 
 
 Note that this script includes:
 
 * a **class** called ``tikhonov_regularisation``, which defines the extra term,
-* a **method**, ``compute_likelihood``, that returns the extra term.
+* a **method**, ``compute_loglikelihood``, that returns the extra term.
 
 This can then be recognised and applied in a Colibri fit by adding the following
 code to a fit runcard:
 
 .. code-block:: yaml
 
-    external_likelihood:
+    external_loglikelihood:
         tikhonov_regularisation:
             path: ../../tikhonov_regularisation.py
             l2_lambda: 1.1e-9

@@ -13,7 +13,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 from colibri.monte_carlo_fit import MonteCarloFit, monte_carlo_fit, run_monte_carlo_fit
-from colibri.tests.conftest import TEST_FORWARD_MAP_DIS, MOCK_EXTERNAL_LIKELIHOOD
+from colibri.tests.conftest import TEST_FORWARD_MAP_DIS, MOCK_EXTERNAL_LOGLIKELIHOOD
 from colibri.data_batch import data_batches
 from colibri.likelihood import LogLikelihood
 
@@ -65,7 +65,7 @@ def test_standard_likelihood_reuses_validation_positivity(split):
             "lambda_positivity": 1.0,
         },
         integrability_penalty=lambda pdf: jnp.array([0.0]),
-        external_likelihoods=MOCK_EXTERNAL_LIKELIHOOD,
+        external_loglikelihoods=MOCK_EXTERNAL_LOGLIKELIHOOD,
     )
 
     def make_like(index):

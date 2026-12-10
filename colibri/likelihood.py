@@ -31,7 +31,7 @@ class LogLikelihood(object):
         penalty_posdata,
         positivity_penalty_settings,
         integrability_penalty,
-        external_likelihoods,
+        external_loglikelihoods,
     ):
         """
         Parameters
@@ -61,7 +61,7 @@ class LogLikelihood(object):
         self.penalty_posdata = penalty_posdata
         self.positivity_penalty_settings = positivity_penalty_settings
         self.integrability_penalty = integrability_penalty
-        self.external_likelihoods = tuple(external_likelihoods)
+        self.external_loglikelihoods = tuple(external_loglikelihoods)
 
         self.forward_map = forward_map
 
@@ -197,8 +197,8 @@ class LogLikelihood(object):
 
         ext_likelihood = sum(
             (
-                ext.compute_likelihood(pdf, all_predictions)
-                for ext in self.external_likelihoods
+                ext.compute_loglikelihood(pdf, all_predictions)
+                for ext in self.external_loglikelihoods
             ),
             jnp.array(0.0),
         )
@@ -224,7 +224,7 @@ def log_likelihood(
     _penalty_posdata,
     positivity_penalty_settings,
     integrability_penalty,
-    external_likelihoods,
+    external_loglikelihoods,
 ):
     """
     Instantiates the LogLikelihood class.
@@ -241,7 +241,7 @@ def log_likelihood(
         _penalty_posdata,
         positivity_penalty_settings,
         integrability_penalty,
-        external_likelihoods,
+        external_loglikelihoods,
     )
 
 
@@ -255,7 +255,7 @@ def mc_log_likelihood(
     _penalty_posdata,
     positivity_penalty_settings,
     integrability_penalty,
-    external_likelihoods,
+    external_loglikelihoods,
 ):
     """
     Instantiates the LogLikelihood class for training and validation datasets
@@ -283,7 +283,7 @@ def mc_log_likelihood(
         _penalty_posdata,
         positivity_penalty_settings,
         integrability_penalty,
-        external_likelihoods,
+        external_loglikelihoods,
     )
 
     if not mc_pseudodata.trval_split:
@@ -312,7 +312,7 @@ def mc_log_likelihood(
             _penalty_posdata,
             positivity_penalty_settings,
             integrability_penalty,
-            external_likelihoods,
+            external_loglikelihoods,
         )
 
     return train_loglike, val_loglike

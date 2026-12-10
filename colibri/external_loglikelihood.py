@@ -1,5 +1,5 @@
 """
-colibri.external_likelihood.py
+colibri.external_loglikelihood.py
 
 Module containing the necessary functions to load an external likelihood in Colibri fits.
 """
@@ -10,14 +10,16 @@ import logging
 log = logging.getLogger(__name__)
 
 
-def load_external_likelihoods(external_likelihood, available):
+def load_external_loglikelihoods(external_loglikelihood, available):
     """available: dict of framework objects, e.g. {"FIT_XGRID": ..., "pdf_model": ...}"""
     objs = []
-    for name, entry in external_likelihood.items():
+    for name, entry in external_loglikelihood.items():
         entry = dict(entry)
         path = pathlib.Path(entry.pop("path"))
         if not path.exists():
-            raise FileNotFoundError(f"external_likelihood '{name}': {path} not found.")
+            raise FileNotFoundError(
+                f"external_loglikelihood '{name}': {path} not found."
+            )
         spec = importlib.util.spec_from_file_location(f"_extlike_{name}", path)
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -35,13 +37,13 @@ def load_external_likelihoods(external_likelihood, available):
             )
 
         obj = cls(**injected, **entry)
-        if not callable(getattr(obj, "compute_likelihood", None)):
+        if not callable(getattr(obj, "compute_loglikelihood", None)):
             raise AttributeError(
-                f"'{name}' must define compute_likelihood(pdf, predictions)."
+                f"'{name}' must define compute_loglikelihood(pdf, predictions)."
             )
         objs.append(obj)
 
-        log.info("Running with external likelihood '%s' from script %s", name, path)
+        log.info("Running with external loglikelihood '%s' from script %s", name, path)
 
     return objs
 

@@ -371,11 +371,11 @@ class MockExternalLikelihood:
     def __init__(self, value=0.7):
         self.value = value
 
-    def compute_likelihood(self, pdf, predictions=None):
+    def compute_loglikelihood(self, pdf, predictions=None):
         return jnp.array(self.value)
 
 
-MOCK_EXTERNAL_LIKELIHOOD = [MockExternalLikelihood()]
+MOCK_EXTERNAL_LOGLIKELIHOOD = [MockExternalLikelihood()]
 
 
 TEST_PRIOR_SETTINGS_UNIFORM = PriorSettings(
