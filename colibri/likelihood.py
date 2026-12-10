@@ -203,11 +203,15 @@ class LogLikelihood(object):
             jnp.array(0.0),
         )
 
-        loss = -0.5 * (
-            chi2(central_values, predictions, inv_covmat)
-            + pos_penalty
-            + integ_penalty
-        ) + ext_likelihood
+        loss = (
+            -0.5
+            * (
+                chi2(central_values, predictions, inv_covmat)
+                + pos_penalty
+                + integ_penalty
+            )
+            + ext_likelihood
+        )
         return (loss, pos_pass) if return_pos else loss
 
 
