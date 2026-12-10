@@ -98,12 +98,12 @@ def test_LogLikelihood_class(pos_penalty):
     integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
 
     # add an external chi2 term to the likelihood for testing
-    ext_chi2 = sum(
+    ext_loglikelihood = sum(
         (e.compute_likelihood(pdf, predictions) for e in MOCK_EXTERNAL_LIKELIHOOD),
         jnp.array(0.0),
     )
 
-    expected = -0.5 * (chi2_val + pos_pen + integ_pen + ext_chi2)
+    expected = -0.5 * (chi2_val + pos_pen + integ_pen) + ext_loglikelihood
 
     assert_allclose(float(log_likelihood_class(params)), float(expected))
 
@@ -213,7 +213,7 @@ def test_log_likelihood_with_and_without_pos_penalty():
         axis=-1,
     )
     integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
-    expected_with_penalty = -0.5 * (chi2_val + pos_pen + integ_pen + ext_term(pdf))
+    expected_with_penalty = -0.5 * (chi2_val + pos_pen + integ_pen) + ext_term(pdf)
     assert float(ll_value_with_penalty) == pytest.approx(float(expected_with_penalty))
 
     # Test with positivity_penalty disabled
@@ -251,7 +251,7 @@ def test_log_likelihood_with_and_without_pos_penalty():
     predictions = predictions[log_likelihood_class.central_values_idx]
     diff = predictions - log_likelihood_class.central_values
     chi2_val = jnp.einsum("i,ij,j", diff, log_likelihood_class.inv_covmat, diff)
-    expected_without_penalty = -0.5 * (chi2_val + ext_term(pdf))
+    expected_without_penalty = -0.5 * (chi2_val) + ext_term(pdf)
     assert float(ll_value_without_penalty) == pytest.approx(
         float(expected_without_penalty)
     )
@@ -326,7 +326,7 @@ def test_mc_log_likelihood_with_split(pos_penalty):
             else 0.0
         )
         integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
-        return -0.5 * (chi2_val + pos_pen + integ_pen + ext_term(pdf))
+        return -0.5 * (chi2_val + pos_pen + integ_pen) + ext_term(pdf)
 
     expected_train = compute_expected(train_loglike)
     expected_val = compute_expected(val_loglike)
@@ -401,7 +401,7 @@ def test_mc_log_likelihood_without_split_uses_training_for_validation(pos_penalt
         else 0.0
     )
     integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
-    expected = -0.5 * (chi2_val + pos_pen + integ_pen + ext_term(pdf))
+    expected = -0.5 * (chi2_val + pos_pen + integ_pen) + ext_term(pdf)
     assert_allclose(float(train_val), float(expected))
 
     val_val = val_loglike(params)
@@ -466,7 +466,7 @@ def test_LogLikelihood_call_with_batch_idx(pos_penalty):
         else 0.0
     )
     integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
-    expected = -0.5 * (chi2_b + pos_pen + integ_pen + ext_term(pdf))
+    expected = -0.5 * (chi2_b + pos_pen + integ_pen) + ext_term(pdf)
     assert_allclose(float(ll_value_batched), float(expected))
 
 
@@ -531,7 +531,7 @@ def test_LogLikelihood_call_with_batch_with_inv_cov(pos_penalty):
         else 0.0
     )
     integ_pen = jnp.sum(integrability_penalty(pdf), axis=-1)
-    expected = -0.5 * (chi2_b + pos_pen + integ_pen + ext_term(pdf))
+    expected = -0.5 * (chi2_b + pos_pen + integ_pen) + ext_term(pdf)
 
     assert_allclose(float(ll_value_batched), float(expected))
 
