@@ -22,6 +22,7 @@ colibri_providers = [
     "colibri.provider_aliases",
     "colibri.mc_utils",
     "colibri.likelihood",
+    "colibri.external_loglikelihood",
     "colibri.ultranest_fit",
     "colibri.blackjax_fit",
     "colibri.monte_carlo_fit",
