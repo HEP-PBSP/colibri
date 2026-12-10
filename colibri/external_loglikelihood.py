@@ -9,7 +9,6 @@ import logging
 
 log = logging.getLogger(__name__)
 
-
 def load_external_loglikelihoods(external_loglikelihood, available):
     """available: dict of framework objects, e.g. {"FIT_XGRID": ..., "pdf_model": ...}"""
     objs = []
