@@ -18,7 +18,7 @@ Example: Tikhonov Regularisation on a Linear Model
 In this example, we look at implementing a regularising term to the log-likelihood for a
 :ref:`linear model <linear-model>`. Specifically, we apply second order Tikhonov
 regularisation :cite:`Aster2013`, which involves adding the following term to the
-:math:`\chi^2`:
+log-likelihood:
 
 .. math::
     :label: eq-L2-regularisation
