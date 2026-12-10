@@ -3,7 +3,7 @@ colibri.tests.test_blackjax_fit.py
 Tests for the BlackJAX fitting module.
 """
 
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 from pathlib import Path
 
 import anesthetic
