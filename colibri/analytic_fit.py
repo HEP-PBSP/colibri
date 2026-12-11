@@ -24,6 +24,7 @@ from colibri.export_results import (
 from colibri.bayes_prior import uniform_prior_bounds
 from colibri.checks import check_pdf_model_is_linear
 from colibri.utils import compute_determinants_of_principal_minors
+from colibri.external_loglikelihood import load_external_loglikelihoods
 
 import logging
 
@@ -87,12 +88,48 @@ def analytic_evidence_uniform_prior(sol_covmat, sol_mean, max_logl, a_vec, b_vec
     return log_evidence, log_occam_factor
 
 
+def _external_loglike_function(forward_map, fast_kernel_arrays, external_loglikelihood):
+    """Returns the sum of the external log-likelihood terms as a function of parameters."""
+
+    def ext_loglike(params):
+        preds, pdf = forward_map(fast_kernel_arrays, params)
+        return sum(
+            (e.compute_loglikelihood(pdf, preds) for e in external_loglikelihood),
+            jnp.array(0.0),
+        )
+
+    return ext_loglike
+
+
+def _quadratic_form(ext_loglike, n_params, seed=0, rtol=1e-6):
+    """ """
+    w0 = jnp.zeros(n_params)
+    c = ext_loglike(w0)
+    g = jax.grad(ext_loglike)(w0)
+    H = jax.hessian(ext_loglike)(w0)
+
+    w_test = jax.random.normal(jax.random.PRNGKey(seed), (n_params,))
+    quad = c + g @ w_test + 0.5 * w_test @ H @ w_test
+    exact = ext_loglike(w_test)
+    if not jnp.allclose(
+        quad, exact, rtol=rtol, atol=rtol * max(1.0, float(abs(exact)))
+    ):
+        raise ValueError(
+            "The external likelihood is not quadratic in the parameters, so it "
+            "cannot be included in an analytic fit. Use a blackjax or Monte "
+            f"Carlo fit instead. (quadratic form: {quad}, exact: {exact})"
+        )
+    return c, g, H
+
+
 def analytic_fit(
     central_covmat_index,
     forward_map,
     analytic_settings,
     prior_settings,
     fast_kernel_arrays,
+    external_loglikelihood,
+    FIT_XGRID,
     extra_prior_settings=None,
 ):
     """
@@ -124,6 +161,14 @@ def analytic_fit(
     extra_prior_settings: PriorSettings, optional
         Uniform prior of the extra parameters of the forward map.
     """
+    if external_loglikelihood:
+        external_loglikelihood = load_external_loglikelihoods(
+            external_loglikelihood,
+            available={
+                "FIT_XGRID": FIT_XGRID,
+            },
+        )
+
     # Ensure that the PDF model is linear before running the fit.
     log.info("Checking that the PDF model is linear...")
     check_pdf_model_is_linear(forward_map, fast_kernel_arrays)
@@ -160,20 +205,39 @@ def analytic_fit(
     Y_tilde = jlinalg.triangular_solve(L, Y, left_side=True, lower=True)
     X_tilde = jlinalg.triangular_solve(L, X, left_side=True, lower=True)
 
-    if jnp.any(jla.eigh(X_tilde.T @ X_tilde)[0] <= 0.0):
-        raise ValueError(
-            "The obtained covariance matrix for the analytic solution is not positive definite."
+    ext_loglike = None
+    if external_loglikelihood:
+        log.info(
+            "Including external likelihood term(s) in the analytic solution: %s",
+            [type(e).__name__ for e in external_loglikelihood],
         )
+        ext_loglike = _external_loglike_function(
+            forward_map, fast_kernel_arrays, external_loglikelihood
+        )
+        _, g, H = _quadratic_form(ext_loglike, len(parameters))
 
-    # Compute QR decomposition of X_tilde for numerical stability in the inversion
-    Q, R = jla.qr(X_tilde)
-
-    # NOTE: R is upper triangular in QR decomposition, so we need to set lower=False
-    sol_mean = jlinalg.triangular_solve(R, Q.T @ Y_tilde, left_side=True, lower=False)
-
-    I_R = jnp.eye(R.shape[0])
-    R_inv = jlinalg.triangular_solve(R, I_R, left_side=True, lower=False)
-    sol_covmat = R_inv @ R_inv.T
+        A = X_tilde.T @ X_tilde - H
+        b = X_tilde.T @ Y_tilde + g
+        if jnp.any(jla.eigh(A)[0] <= 0.0):
+            raise ValueError(
+                "X^T X - H is not positive definite: the external term does "
+                "not make the problem well posed."
+            )
+        sol_covmat = jla.inv(A)
+        sol_mean = sol_covmat @ b
+    else:
+        # original path, unchanged
+        if jnp.any(jla.eigh(X_tilde.T @ X_tilde)[0] <= 0.0):
+            raise ValueError(
+                "The obtained covariance matrix for the analytic solution is not positive definite."
+            )
+        Q, R = jla.qr(X_tilde)
+        sol_mean = jlinalg.triangular_solve(
+            R, Q.T @ Y_tilde, left_side=True, lower=False
+        )
+        I_R = jnp.eye(R.shape[0])
+        R_inv = jlinalg.triangular_solve(R, I_R, left_side=True, lower=False)
+        sol_covmat = R_inv @ R_inv.T
 
     key = jax.random.PRNGKey(analytic_settings["sampling_seed"])
 
@@ -256,6 +320,9 @@ def analytic_fit(
     # Compute the log likelihood
     max_logl = -0.5 * min_chi2
 
+    if ext_loglike is not None:
+        max_logl = max_logl + ext_loglike(sol_mean)
+
     logZ_laplace = gaussian_integral + max_logl + log_prior
 
     log.info(f"LogZ (Laplace approximation) = {logZ_laplace}")
@@ -269,8 +336,10 @@ def analytic_fit(
     log.info(f"Log Occam factor = {log_occam_factor}")
     log.info(f"Maximal log likelihood = {max_logl}")
 
-    # Compute minimum chi2
-    min_chi2 = -2 * max_logl
+    # Recompute minimum chi2
+    if ext_loglike is None:
+        min_chi2 = -2 * max_logl
+
     log.info(f"Minimum chi2 = {min_chi2}")
 
     BIC = min_chi2 + sol_covmat.shape[0] * np.log(covmat.shape[0])
