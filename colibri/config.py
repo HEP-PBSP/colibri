@@ -18,6 +18,10 @@ from colibri import covmats as colibri_covmats
 from colibri.constants import FLAVOUR_TO_ID_MAPPING
 from colibri.core import IntegrabilitySettings, PriorSettings
 from nnpdf_data.coredata import generate_path_filtered_data
+from colibri.external_loglikelihood import (
+    load_external_loglikelihoods,
+    resolve_external_path,
+)
 from reportengine.configparser import ConfigError, explicit_node
 from validphys import covmats
 from validphys.config import Config, Environment
@@ -769,6 +773,29 @@ class colibriConfig(Config):
             return colibri_covmats.dataset_inputs_t0_covmat_from_systematics
         else:
             return colibri_covmats.dataset_inputs_covmat_from_systematics
+
+    def parse_external_loglikelihood(self, external_loglikelihood):
+        cleaned = {}
+        for name, cfg in external_loglikelihood.items():
+            entry = dict(cfg)
+            if "path" not in entry:
+                raise ConfigError(f"external_loglikelihood '{name}' has no 'path'.")
+            entry["path"] = resolve_external_path(entry["path"])
+            if not entry["path"].exists():
+                raise ConfigError(
+                    f"external_loglikelihood '{name}': {entry['path']} not found."
+                )
+            cleaned[name] = entry
+        return cleaned
+
+    def produce_external_loglikelihoods(
+        self, FIT_XGRID, pdf_model, external_loglikelihood=None
+    ):
+        if external_loglikelihood is None:
+            return []
+        return load_external_loglikelihoods(
+            external_loglikelihood, dict(FIT_XGRID=FIT_XGRID, pdf_model=pdf_model)
+        )
 
     def parse_closure_test_pdf(self, name):
         """PDF set used to generate fakedata"""

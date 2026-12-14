@@ -3,7 +3,7 @@ colibri.tests.test_blackjax_fit.py
 Tests for the BlackJAX fitting module.
 """
 
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 from pathlib import Path
 
 import anesthetic
@@ -26,6 +26,7 @@ from colibri.tests.conftest import (
     TEST_FK_ARRAYS,
     TEST_POS_FK_ARRAYS,
     TEST_XGRID,
+    MOCK_EXTERNAL_LOGLIKELIHOOD,
 )
 
 from colibri.core import BlackJAXFit, BayesianPrior
@@ -90,6 +91,7 @@ def test_blackjax_fit(pos_penalty):
             "lambda_positivity": 1000,
         },
         integrability_penalty=integrability_penalty,
+        external_loglikelihoods=MOCK_EXTERNAL_LOGLIKELIHOOD,
     )
 
     fit_result = blackjax_fit(

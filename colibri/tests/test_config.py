@@ -9,12 +9,17 @@ from unittest.mock import mock_open, patch
 
 import pytest
 import numpy as np
+import jax.numpy as jnp
 import reportengine
 from reportengine.configparser import ConfigError
 
 from colibri.config import Environment, EnvironmentError_, colibriConfig
 from colibri import covmats as colibri_covmats
-from colibri.tests.conftest import TEST_PRIOR_SETTINGS_UNIFORM
+from colibri.tests.conftest import (
+    TEST_PRIOR_SETTINGS_UNIFORM,
+    MOCK_EXTERNAL_LOGLIKELIHOOD,
+)
+from colibri.core import PriorSettings
 
 BASE_CONFIG = colibriConfig({})
 
@@ -200,6 +205,102 @@ def test_produce_general_covariance_matrix_selects_provider(use_t0):
         else colibri_covmats.dataset_inputs_covmat_from_systematics
     )
     assert BASE_CONFIG.produce_general_covariance_matrix(use_t0).value is expected
+
+
+def test_parse_external_loglikelihood(tmp_path):
+    """Test successful parsing of external loglikelihood settings."""
+
+    likelihood_file = tmp_path / "external_likelihood.py"
+    likelihood_file.touch()
+
+    settings = {
+        "mock_external": {
+            "path": str(likelihood_file),
+        }
+    }
+
+    config = colibriConfig(input_params={})
+    result = config.parse_external_loglikelihood(settings)
+
+    assert result["mock_external"]["path"] == likelihood_file
+    assert result["mock_external"]["path"].exists()
+
+
+def test_parse_external_loglikelihood_missing_path():
+    """Test error when the external likelihood path is missing."""
+
+    settings = {"mock_external": {}}
+
+    config = colibriConfig(input_params={})
+
+    with pytest.raises(ConfigError, match="has no 'path'"):
+        config.parse_external_loglikelihood(settings)
+
+
+def test_parse_external_loglikelihood_invalid_path(tmp_path):
+    """Test error when the external likelihood path does not exist."""
+
+    settings = {
+        "mock_external": {
+            "path": str(tmp_path / "nonexistent.py"),
+        }
+    }
+
+    config = colibriConfig(input_params={})
+
+    with pytest.raises(ConfigError, match="not found"):
+        config.parse_external_loglikelihood(settings)
+
+
+def test_produce_external_loglikelihoods_none():
+    """Test that an empty list is returned when no external likelihood is defined."""
+
+    config = colibriConfig(input_params={})
+
+    result = config.produce_external_loglikelihoods(
+        FIT_XGRID=None,
+        pdf_model=None,
+        external_loglikelihood=None,
+    )
+
+    assert result == []
+
+
+def test_produce_external_loglikelihoods():
+    """Test loading external likelihoods."""
+
+    config = colibriConfig(input_params={})
+
+    fit_xgrid = jnp.array([0.1, 0.2, 0.3])
+    pdf_model = "mock_pdf_model"
+
+    external_loglikelihood = {
+        "mock_external": {
+            "path": "mock_external.py",
+        }
+    }
+
+    with patch(
+        "colibri.config.load_external_loglikelihoods",
+        return_value=MOCK_EXTERNAL_LOGLIKELIHOOD,
+    ) as mock_loader:
+
+        result = config.produce_external_loglikelihoods(
+            FIT_XGRID=fit_xgrid,
+            pdf_model=pdf_model,
+            external_loglikelihood=external_loglikelihood,
+        )
+
+    mock_loader.assert_called_once_with(
+        external_loglikelihood,
+        {
+            "FIT_XGRID": fit_xgrid,
+            "pdf_model": pdf_model,
+        },
+    )
+
+    assert result is MOCK_EXTERNAL_LOGLIKELIHOOD
+    assert len(result) == 1
 
 
 def test_parse_closure_test_pdf_delegates_to_pdf_parser():
@@ -931,7 +1032,6 @@ def test_invalid_blackjax_settings(settings, tmp_path):
 
 
 def test_parse_extra_prior_settings():
-    from colibri.core import PriorSettings
 
     specs = {"bounds": {"norm": [0.5, 1.5]}}
     res = BASE_CONFIG.parse_extra_prior_settings({"prior_distribution_specs": specs})
