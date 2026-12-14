@@ -41,10 +41,10 @@ closure_test_pdf: LH_PARAM_20250519  # The closure test PDF used if closure_test
 # Loss function specs
 #####################
 
-# # External likelihood settings
-# external_loglikelihood:
-#   lh_external_loglikelihood: # key matches the name of the class defined in lh_external_lohlikelihood.py
-#     path: ../les_houches_example/lh_external_loglikelihood.py
+# External likelihood settings
+external_loglikelihood:
+  lh_external_loglikelihood: # key matches the name of the class defined in lh_external_lohlikelihood.py
+    path: ../les_houches_example/lh_external_loglikelihood.py
 
 positivity:                            # Positivity datasets, used in the positivity penalty.
   posdatasets:
