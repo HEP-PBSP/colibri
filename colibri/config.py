@@ -14,7 +14,7 @@ from collections.abc import Mapping
 
 import jax
 import jax.numpy as jnp
-from colibri import commondata_utils
+from colibri import closure_test, commondata_utils
 from colibri import covmats as colibri_covmats
 from colibri import forward_map as colibri_forward_map
 from colibri import pdf_model as colibri_pdf_model
@@ -728,14 +728,7 @@ class colibriConfig(Config):
                 - name: Y
                   linear_combination: {Olq1: 1.51606, Oed: -6.0606}
         """
-        return self._parse_smeft_settings(settings, "smeft_settings")
-
-    def parse_closure_test_smeft_settings(self, settings):
-        """Parse the SMEFT parameters and their fixed values for pseudodata."""
-        return self._parse_smeft_settings(settings, "closure_test_smeft_settings")
-
-    def _parse_smeft_settings(self, settings, section):
-        closure_test = section == "closure_test_smeft_settings"
+        section = "smeft_settings"
         known_keys = {"backend", "parameters"}
         kdiff = settings.keys() - known_keys
         for k in kdiff:
@@ -760,8 +753,6 @@ class colibriConfig(Config):
                     f"Each entry of {section} 'parameters' must be a mapping with a 'name', got {par}."
                 )
             par_keys = {"name", "linear_combination"}
-            if closure_test:
-                par_keys.add("value")
             for k in par.keys() - par_keys:
                 log.warning(
                     ConfigError(
@@ -783,13 +774,6 @@ class colibriConfig(Config):
                     for op, coeff in (linear_combination or {name: 1.0}).items()
                 },
             }
-            if closure_test:
-                value = par.get("value")
-                if not isinstance(value, float):
-                    raise ConfigError(
-                        f"SMEFT contamination parameter '{name}' requires a float value."
-                    )
-                parameter["value"] = value
             parameters.append(parameter)
 
         names = [p["name"] for p in parameters]
@@ -838,7 +822,6 @@ class colibriConfig(Config):
         self,
         dataset_inputs,
         forward_map_type: str = "fktable",
-        closure_test_smeft_settings=None,
     ):
         """
         Produces the forward_map node in the reportengine dag, according to
@@ -847,11 +830,7 @@ class colibriConfig(Config):
         - ``fktable`` (default): colibri.forward_map.fktable_forward_map
         - ``smeft``: colibri.forward_map.smeft_forward_map, requires ``smeft_settings``
         """
-        if (
-            forward_map_type != "smeft"
-            and closure_test_smeft_settings is None
-            and smeft_orders(dataset_inputs)
-        ):
+        if forward_map_type != "smeft" and smeft_orders(dataset_inputs):
             log.warning(
                 "Some dataset_inputs have a smeft_order, but forward_map_type is not "
                 "smeft: no SMEFT correction is applied."
@@ -867,12 +846,38 @@ class colibriConfig(Config):
             ["fktable", "smeft"],
         )
 
+    def parse_closure_test_extra_params_setting(self, settings):
+        """Fixed extra parameter values keyed by forward map parameter name."""
+        if not isinstance(settings, dict):
+            raise ConfigError("closure_test_extra_params_setting must be a dictionary.")
+        for name, value in settings.items():
+            if not isinstance(name, str) or type(value) not in (int, float):
+                raise ConfigError(
+                    f"Expected a parameter name and numeric value, got {name}={value}."
+                )
+        return settings
+
+    @explicit_node
+    def produce_closure_test_predictions(self, closure_test_extra_params_setting=None):
+        """Only request a forward map when injecting extra parameters."""
+        if closure_test_extra_params_setting is None:
+            return closure_test.closure_pdf_predictions
+        return closure_test.contaminated_closure_predictions
+
+    @explicit_node
+    def produce_closure_test_forward_map(
+        self, dataset_inputs, forward_map_type="fktable"
+    ):
+        """Bind the selected map to the closure PDF for contaminated data."""
+        provider = self.produce_forward_map(dataset_inputs, forward_map_type).value
+        return colibri_forward_map.with_closure_pdf(provider)
+
     @explicit_node
     def produce_commondata_tuple(
         self,
         closure_test_level=False,
         use_fitcommondata=False,
-        closure_test_smeft_settings=None,
+        closure_test_extra_params_setting=None,
     ):
         """
         Produces a commondata tuple node in the reportengine dag
@@ -888,9 +893,9 @@ class colibriConfig(Config):
             )
 
         if closure_test_level is False:
-            if closure_test_smeft_settings is not None:
+            if closure_test_extra_params_setting is not None:
                 raise ConfigError(
-                    "closure_test_smeft_settings requires closure_test_level 0 or 1."
+                    "closure_test_extra_params_setting requires closure_test_level 0 or 1."
                 )
             return commondata_utils.experimental_commondata_tuple
         elif closure_test_level == 0:

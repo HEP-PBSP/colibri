@@ -17,7 +17,6 @@ from colibri.smeft import (
     SMEFT_BACKENDS,
     SIMUnetBackend,
     check_parameter_dependence,
-    closure_test_smeft_kfactor,
     smeft_corrections,
     smeft_orders,
 )
@@ -158,19 +157,24 @@ def test_smeft_corrections_quadratic(fake_backends):
 
 
 @pytest.mark.parametrize("backend, quadratic_shift", [("fake", 0), ("fake_quad", 1)])
-def test_closure_test_smeft_kfactor(fake_backends, backend, quadratic_shift):
+def test_closure_test_smeft_predictions(fake_backends, backend, quadratic_shift):
     data = _mock_data(
         _mock_dataset("SMEFT_DS", ndata=3, cuts=[0, 2]),
         _mock_dataset("SM_DS", ndata=1),
     )
     inputs = _dataset_inputs("SMEFT_DS", "SM_DS")
     settings = _settings(backend)
-    settings["parameters"][0]["value"] = 2.0
-    settings["parameters"][1]["value"] = -1.0
+    from colibri.forward_map import smeft_forward_map, with_closure_pdf
 
-    assert closure_test_smeft_kfactor(data, inputs) is None
+    fm = with_closure_pdf(smeft_forward_map)(
+        closure_test_central_pdf_grid=np.ones(3),
+        _pred_data=lambda pdf, fk: pdf,
+        FIT_XGRID=None,
+        smeft_corrections=smeft_corrections(data, inputs, settings),
+        fast_kernel_arrays=(),
+    )
     np.testing.assert_allclose(
-        closure_test_smeft_kfactor(data, inputs, settings),
+        fm((), np.array([2.0, -1.0]))[0],
         [-9 + quadratic_shift, -7 + quadratic_shift, 1],
     )
 
@@ -363,10 +367,12 @@ def test_smeft_closure_pseudodata_from_api(fake_simunet, monkeypatch, level):
     ]
     shifted = API.commondata_tuple(
         **inputs,
-        closure_test_smeft_settings={
+        forward_map_type="smeft",
+        closure_test_extra_params_setting={"Y": -0.1, "OtG": 0.5},
+        smeft_settings={
             "parameters": [
-                {"name": "OtG", "value": 0.5},
-                {"name": "Y", "value": -0.1, "linear_combination": {"Olq1": 0.5}},
+                {"name": "OtG"},
+                {"name": "Y", "linear_combination": {"Olq1": 0.5}},
             ],
         },
     )

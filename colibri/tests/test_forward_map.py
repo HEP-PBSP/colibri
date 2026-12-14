@@ -585,3 +585,30 @@ def test_smeft_forward_map_provider_fixed_pdf():
     )
     assert isinstance(fm, SMEFTForwardMap)
     assert_array_almost_equal(fm.sm_predictions, _sm_predictions())
+
+
+def test_closure_uses_custom_map_before_splitting_datasets():
+    from colibri.closure_test import contaminated_closure_predictions
+    from colibri.commondata_utils import level_0_commondata_tuple
+    from colibri.forward_map import with_closure_pdf
+
+    class OffsetMap(ForwardMap):
+        def __call__(self, fk_tables, params):
+            pdf = self.pdf_model.grid_values_func(None)([])
+            return pdf[0] + params[0], pdf
+
+    def provider(pdf_model):
+        return OffsetMap(pdf_model, extra_param_names=["offset"])
+
+    fm = with_closure_pdf(provider)(jnp.array([[1.0, 3.0, 7.0]]))
+    data = Mock(datasets=[Mock(), Mock()])
+    cds = (Mock(setname="A", ndata=2), Mock(setname="B", ndata=1))
+    for ds, cd in zip(data.datasets, cds):
+        ds.name = cd.setname
+        cd.with_central_value.side_effect = lambda values: values
+    predictions = contaminated_closure_predictions(fm, (), {"offset": 2})
+    a, b = level_0_commondata_tuple(data, cds, predictions)
+    np.testing.assert_array_equal(a, [3, 5])
+    np.testing.assert_array_equal(b, [9])
+    with pytest.raises(ValueError, match="missing .*offset.*unknown .*other"):
+        contaminated_closure_predictions(fm, (), {"other": 2})

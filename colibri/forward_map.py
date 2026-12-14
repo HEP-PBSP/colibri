@@ -76,10 +76,13 @@ Example - fixed PDF, fitting only extra parameters
 
 from __future__ import annotations
 
+import inspect
 from abc import ABC, abstractmethod
 from typing import Any, Callable
 
 import jax.numpy as jnp
+
+from colibri.pdf_model import PDFModel
 
 
 class ForwardMap(ABC):
@@ -287,3 +290,44 @@ def smeft_forward_map(
         smeft_corrections=smeft_corrections,
         fk_tables=fast_kernel_arrays,
     )
+
+
+class _ClosurePDF(PDFModel):
+    """The closure PDF is already evaluated on FIT_XGRID."""
+
+    param_names = []
+
+    def __init__(self, grid):
+        self.grid = grid
+
+    def grid_values_func(self, xgrid):
+        return lambda params: self.grid
+
+
+def with_closure_pdf(provider):
+    """Ask reportengine for the closure grid instead of the fit PDF model.
+
+    Preserve the selected provider's other dependencies, including any
+    map-specific settings, without constructing the fit model.
+    """
+
+    signature = inspect.signature(provider)
+    if "pdf_model" not in signature.parameters:
+        return provider
+
+    def closure_map(*args, **kwargs):
+        bound = closure_map.__signature__.bind(*args, **kwargs)
+        grid = bound.arguments.pop("closure_test_central_pdf_grid")
+        return provider(pdf_model=_ClosurePDF(grid), **bound.arguments)
+
+    closure_map.__signature__ = signature.replace(
+        parameters=[
+            (
+                param.replace(name="closure_test_central_pdf_grid")
+                if param.name == "pdf_model"
+                else param
+            )
+            for param in signature.parameters.values()
+        ]
+    )
+    return closure_map

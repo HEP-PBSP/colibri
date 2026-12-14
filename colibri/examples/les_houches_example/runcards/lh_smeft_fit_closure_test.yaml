@@ -39,13 +39,9 @@ closure_test_pdf: LH_PARAM_20250519    # PDF used to generate the pseudodata (ig
 
 # For each dataset with smeft_order, multiply the fixed-PDF prediction by its
 # SMEFT K-factor before adding noise. Omit this block for SM pseudodata.
-closure_test_smeft_settings:
-  backend: simunet
-  parameters:
-  - {name: OtG, value: 1.0}
-  - name: Y
-    value: 0.1
-    linear_combination: {Olq1: 1.51606, Oed: -6.0606, Oeu: 12.1394, Olu: 6.0606, Old: -3.0394, Oqe: 3.0394}
+closure_test_extra_params_setting:
+  OtG: 1.0
+  Y: 0.1
 
 ################
 # SMEFT settings

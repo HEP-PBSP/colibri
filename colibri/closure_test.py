@@ -81,3 +81,28 @@ def closure_test_colibri_model_pdf(closure_test_model_settings, FIT_XGRID):
     pdf_grid = pdf_grid_func(params)
 
     return pdf_grid
+
+
+def closure_pdf_predictions(
+    _pred_data, closure_test_central_pdf_grid, fast_kernel_arrays
+):
+    """Convolve the closure PDF with the FK tables in cut dataset order."""
+    return _pred_data(closure_test_central_pdf_grid, fast_kernel_arrays)
+
+
+def contaminated_closure_predictions(
+    closure_test_forward_map, fast_kernel_arrays, closure_test_extra_params_setting
+):
+    """Evaluate the selected map with fixed extra parameters before adding noise."""
+    values = closure_test_extra_params_setting
+    names = closure_test_forward_map.extra_param_names
+    missing = set(names) - values.keys()
+    unknown = values.keys() - set(names)
+    if missing or unknown:
+        raise ValueError(
+            f"Invalid closure_test_extra_params_setting: missing {sorted(missing)}, "
+            f"unknown {sorted(unknown)}."
+        )
+    params = jnp.asarray([values[name] for name in names], dtype=float)
+    predictions, _ = closure_test_forward_map(fast_kernel_arrays, params)
+    return predictions
