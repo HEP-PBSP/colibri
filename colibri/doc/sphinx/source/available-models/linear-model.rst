@@ -116,7 +116,7 @@ this model.
 :underline:`Analytic fits`
 
 Analytic fits are only appropriate for linear models that also have a linear relationship with the
-data, so should be run with DIS data only.
+data, so should be run with DIS, non-ratio data only.
 
 ``wmin_settings``
 =================
@@ -131,3 +131,34 @@ This model has specific settings that need to be specified in the runcard in ord
 
 * ``wminpdfset`` is the POD basis set you should have constructed before running a fit.
 * ``n_basis`` is the number of parameters or *weights* to be fitted (minimised). It should be less than or equal to the number of replicas in ``wminpdfset``.
+
+Regularising the model
+======================
+
+This model readily allows for the possibility to apply second order Tikhonov
+regularisation :cite:`Aster2013`, which involves adding the following term to the
+log-likelihood:
+
+.. math::
+    :label: eq-L2-regularisation
+
+    -\frac{1}{2} \lambda_{tik}^2 |L_2\mathbf{f}|^2
+
+where :math:`L_2` is a *roughening matrix*, defined as
+
+.. math::
+    :label: eq-L2-matrix
+
+    L_2 =
+    \begin{bmatrix}
+        1 & -2 & 1 &  \\
+          & 1 & -2 & 1 \\
+          &   & \ddots & \ddots & \ddots \\
+          &   &        & 1 & -2 & 1
+    \end{bmatrix}.
+
+This term is added to the native log-likelihood in Colibri by the ``tikhonov_regularisation.py``
+python script.
+
+The ``l2_lambda`` term specifies the strength of the regularisation, i.e.,
+  the value of :math:`\lambda_{tik}^2` in Eq. :eq:`eq-L2-regularisation`.
