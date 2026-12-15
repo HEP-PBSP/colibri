@@ -12,7 +12,12 @@ import jax.random
 import numpy as np
 import pytest
 
-from colibri.analytic_fit import AnalyticFit, analytic_fit, run_analytic_fit
+from colibri.analytic_fit import (
+    AnalyticFit,
+    analytic_fit,
+    run_analytic_fit,
+    _quadratic_form,
+)
 from colibri.core import PriorSettings
 from colibri.forward_map import FKTableForwardMap, ForwardMap
 from colibri.tests.conftest import (
@@ -352,3 +357,33 @@ def test_analytic_fit_extra_parameters_prior():
 def test_analytic_fit_extra_parameters_need_prior():
     with pytest.raises(ValueError, match="extra_prior_settings"):
         _analytic_fit_with_extra(None)
+
+
+class _QuarticExternal:
+    """Not quadratic in the PDF, so not usable in an analytic fit."""
+
+    def compute_loglikelihood(self, pdf, predictions=None):
+        return -jnp.sum(pdf**4)
+
+
+def test_quadratic_form_rejects_non_quadratic_term():
+    """_quadratic_form raises if the term is not quadratic in the parameters."""
+
+    def quartic(params):
+        return -jnp.sum(params**4)
+
+    with pytest.raises(ValueError, match="not quadratic"):
+        _quadratic_form(quartic, n_params=2)
+
+
+def test_quadratic_form_accepts_quadratic_term():
+    """A genuinely quadratic term returns the exact (c, g, H)."""
+
+    def quadratic(params):
+        return 1.5 + 2.0 * params[0] - 3.0 * jnp.sum(params**2)
+
+    c, g, H = _quadratic_form(quadratic, n_params=2)
+
+    np.testing.assert_allclose(c, 1.5)
+    np.testing.assert_allclose(g, [2.0, 0.0], atol=1e-12)
+    np.testing.assert_allclose(H, -6.0 * np.eye(2), atol=1e-12)
