@@ -156,6 +156,44 @@ def test_smeft_corrections_quadratic(fake_backends):
     np.testing.assert_array_equal(corr.quadratic[..., 2:], 0.0)
 
 
+@pytest.mark.parametrize("backend, quadratic_shift", [("fake", 0), ("fake_quad", 1)])
+def test_closure_test_smeft_predictions(
+    fake_backends, backend, quadratic_shift, monkeypatch
+):
+    data = _mock_data(
+        _mock_dataset("SMEFT_DS", ndata=3, cuts=[0, 2]),
+        _mock_dataset("SM_DS", ndata=1),
+    )
+    inputs = _dataset_inputs("SMEFT_DS", "SM_DS")
+    settings = _settings(backend)
+    from colibri.closure_test import closure_test_pdf_model
+    from colibri.forward_map import smeft_forward_map, with_closure_pdf
+    from colibri.pdf_model import FixedPDFModel
+
+    monkeypatch.setattr(
+        "colibri.utils.lhapdf_grid_values", lambda *args: np.ones((1, 3))
+    )
+    pdf = Mock()
+    pdf.name = "NNPDF40_nnlo_as_01180"
+    fm = with_closure_pdf(smeft_forward_map)(
+        closure_test_pdf_model=closure_test_pdf_model(pdf, Q0=2.0),
+        _pred_data=lambda pdf, fk: pdf,
+        FIT_XGRID=None,
+        closure_test_smeft_corrections=smeft_corrections(data, inputs, settings),
+        fast_kernel_arrays=(),
+    )
+    assert isinstance(fm.pdf_model, FixedPDFModel)
+    assert (fm.pdf_model.pdf_name, fm.pdf_model.Q0, fm.pdf_model.member) == (
+        pdf.name,
+        2.0,
+        0,
+    )
+    np.testing.assert_allclose(
+        fm((), np.array([2.0, -1.0]))[0],
+        [-9 + quadratic_shift, -7 + quadratic_shift, 1],
+    )
+
+
 def test_smeft_corrections_without_smeft_datasets(fake_backends):
     """A SMEFT fit with no dataset carrying a smeft_order is an error."""
     data = _mock_data(_mock_dataset("SM_DS", ndata=3))
@@ -312,3 +350,71 @@ def test_smeft_corrections_from_api(fake_backends):
 
     assert corr.parameter_names == ("OtG",)
     assert corr.linear.shape == (1, fk_arrays[0][0].shape[0])
+
+
+@pytest.mark.parametrize("level", [0, 1])
+def test_smeft_closure_pseudodata_from_api(fake_simunet, monkeypatch, tmp_path, level):
+    """Closure data and its noisy version share the same injected shift."""
+    from colibri.api import API
+    from colibri.tests.conftest import CLOSURE_TEST_PDFSET, T0_PDFSET, TEST_DATASETS
+    from simunet.loader import SIMUnetLoader
+
+    inputs = {
+        **TEST_DATASETS,
+        **CLOSURE_TEST_PDFSET,
+        **T0_PDFSET,
+        "closure_test_level": level,
+    }
+    unshifted = API.commondata_tuple(**inputs)[0].central_values
+    central = API.commondata_tuple(**{**inputs, "closure_test_level": 0})[
+        0
+    ].central_values
+    ndata = API.data(**inputs).datasets[0].commondata.ndata
+    factors = {
+        "EFT_LO": {"SM": [2.0] * ndata, "OtG": [1.0] * ndata, "Olq1": [4.0] * ndata}
+    }
+    monkeypatch.setattr(
+        SIMUnetLoader, "load_simu_factors", staticmethod(lambda path: factors)
+    )
+    inputs["dataset_inputs"] = [
+        {**inputs["dataset_inputs"][0], "smeft_order": "EFT_LO"},
+        *inputs["dataset_inputs"][1:],
+    ]
+    # A non-default backend must be used for both maps.
+    monkeypatch.setitem(SMEFT_BACKENDS, "shared", SIMUnetBackend)
+    monkeypatch.delitem(SMEFT_BACKENDS, "simunet")
+    inputs.update(
+        forward_map_type="smeft",
+        smeft_settings={"backend": "shared", "parameters": [{"name": "OtG"}]},
+        closure_test_extra_params_settings={
+            "parameters": {"Y": {"value": 0.15, "linear_combination": {"Olq1": 0.5}}}
+        },
+    )
+    shifted = API.commondata_tuple(**inputs)
+    np.testing.assert_allclose(shifted[0].central_values, unshifted + 0.15 * central)
+
+    if level == 0:
+        injection = API.closure_test_forward_map(**inputs)
+        fit = API.forward_map(
+            **inputs,
+            fixed_pdf=inputs["closure_test_pdf"],
+            output_path=tmp_path,
+            dump_model=False,
+        )
+        assert injection is not fit
+        assert injection.extra_param_names == ["Y"]
+        assert fit.extra_param_names == ["OtG"]
+        np.testing.assert_allclose(injection.smeft_kfactor(np.array([1.0])), 2.0)
+        np.testing.assert_allclose(fit.smeft_kfactor(np.array([1.0])), 1.5)
+
+
+def test_closure_and_fit_can_define_the_same_name_differently(fake_simunet):
+    from colibri.smeft import closure_test_smeft_corrections
+
+    data = _mock_data(_mock_dataset("SMEFT_DS", 2))
+    inputs = _dataset_inputs("SMEFT_DS", orders={"SMEFT_DS": "EFT_LO"})
+    fit = _settings("simunet", [_param("Y", {"OtG": 1.0})])
+    closure = {"definitions": [_param("Y", {"OtG": 2.0})]}
+    injected = closure_test_smeft_corrections(data, inputs, fit, closure)
+    fitted = smeft_corrections(data, inputs, fit)
+    np.testing.assert_allclose(injected.linear, 2 * fitted.linear)

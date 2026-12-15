@@ -9,7 +9,6 @@ import pandas as pd
 import jax
 import jax.numpy as jnp
 
-from colibri.theory_predictions import make_pred_dataset
 from colibri.core import CentralCovmatIndex
 
 
@@ -31,67 +30,21 @@ def experimental_commondata_tuple(data):
 
 
 def level_0_commondata_tuple(
-    data,
-    experimental_commondata_tuple,
-    closure_test_central_pdf_grid,
-    FIT_XGRID,
-    fast_kernel_arrays,
-    flavour_indices=None,
-    fill_fk_xgrid_with_zeros=False,
+    data, experimental_commondata_tuple, closure_test_predictions
 ):
-    """
-    Returns a tuple (validphys nodes should be immutable)
-    of commondata instances with experimental central values
-    replaced with theory predictions computed from a PDF `closure_test_pdf`
-    and fktables corresponding to datasets within data.
-
-    Parameters
-    ----------
-    data: validphys.core.DataGroupSpec
-
-    FIT_XGRID: np.ndarray
-        xgrid of the theory, computed by a production rule by taking
-        the sorted union of the xgrids of the datasets entering the fit.
-
-    experimental_commondata_tuple: tuple
-        tuple of commondata with experimental central values
-
-    closure_test_central_pdf_grid: jnp.ndarray
-        grid is of shape N_fl x N_x
-
-    fast_kernel_arrays: tuple
-        tuple of jnp.array of shape (Ndat, Nfl, Nfk_xgrid)
-        containing the fast kernel arrays for each dataset in data.
-
-    flavour_indices: list, default is None
-        Subset of flavour (evolution basis) indices to be used.
-
-    fill_fk_xgrid_with_zeros: bool, default is False
-        Must match the value used to build ``fast_kernel_arrays``.
-
-    Returns
-    -------
-    tuple
-        Tuple of nnpdf_data.coredata.CommonData instances.
-    """
+    """Replace experimental central values with noiseless predictions in dataset order."""
+    predictions = closure_test_predictions
+    if predictions.shape != (sum(cd.ndata for cd in experimental_commondata_tuple),):
+        raise ValueError("Closure predictions do not match the number of data points.")
 
     fake_data = []
-    for cd, ds, fk_dataset in zip(
-        experimental_commondata_tuple, data.datasets, fast_kernel_arrays
-    ):
+    offset = 0
+    for cd, ds in zip(experimental_commondata_tuple, data.datasets, strict=True):
         if cd.setname != ds.name:
             raise RuntimeError(f"commondata {cd} does not correspond to dataset {ds}")
-        # replace central values with theory prediction from `closure_test_pdf`
-        fake_data.append(
-            cd.with_central_value(
-                make_pred_dataset(
-                    ds,
-                    FIT_XGRID,
-                    flavour_indices=flavour_indices,
-                    fill_fk_xgrid_with_zeros=fill_fk_xgrid_with_zeros,
-                )(closure_test_central_pdf_grid, fk_dataset)
-            )
-        )
+        end = offset + cd.ndata
+        fake_data.append(cd.with_central_value(predictions[offset:end]))
+        offset = end
     return tuple(fake_data)
 
 

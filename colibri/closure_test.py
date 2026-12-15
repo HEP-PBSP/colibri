@@ -1,6 +1,7 @@
 import jax.numpy as jnp
 import logging
 
+from colibri.pdf_model import FixedPDFModel
 from colibri.utils import lhapdf_grid_values, pdf_model_from_colibri_model
 
 log = logging.getLogger(__name__)
@@ -64,20 +65,50 @@ def closure_test_colibri_model_pdf(closure_test_model_settings, FIT_XGRID):
     pdf_model = pdf_model_from_colibri_model(closure_test_model_settings)
 
     # Compute the pdf grid
-    pdf_grid_func = pdf_model.grid_values_func(FIT_XGRID)
-    # check that parameters keys are the same as pdf_model.param_names
-    if set(closure_test_model_settings["parameters"].keys()) != set(
-        pdf_model.param_names
-    ):
+    params = _closure_model_params(pdf_model.param_names, closure_test_model_settings)
+    return pdf_model.grid_values_func(FIT_XGRID)(params)
+
+
+def _closure_model_params(names, settings):
+    """Order fixed values by the names declared by the PDF or forward map."""
+    values = settings.get("parameters", {})
+    if set(values) != set(names):
         raise ValueError(
-            "The provided parameters do not match the model's parameter names:\n"
-            f"Provided: {list(closure_test_model_settings['parameters'].keys())}\n"
-            f"Expected: {pdf_model.param_names}"
+            "Closure parameter names do not match. "
+            f"Missing: {sorted(set(names) - values.keys())}, "
+            f"unexpected: {sorted(values.keys() - set(names))}"
         )
+    return jnp.asarray([values[name] for name in names], dtype=float)
 
-    params = jnp.array(
-        [closure_test_model_settings["parameters"][p] for p in pdf_model.param_names]
+
+def closure_test_pdf_model(closure_test_pdf, Q0=1.65, closure_test_model_settings=None):
+    """Build the generating PDF independently of the PDF used for fitting."""
+    if isinstance(closure_test_pdf, str):
+        return pdf_model_from_colibri_model(closure_test_model_settings or {})
+    return FixedPDFModel(closure_test_pdf.name, Q0, member=0)
+
+
+def closure_pdf_predictions(
+    _pred_data, closure_test_central_pdf_grid, fast_kernel_arrays
+):
+    """Convolve the closure PDF with the FK tables in cut dataset order."""
+    return _pred_data(closure_test_central_pdf_grid, fast_kernel_arrays)
+
+
+def extra_params_closure_predictions(
+    closure_test_forward_map,
+    fast_kernel_arrays,
+    closure_test_extra_params_settings,
+    closure_test_model_settings=None,
+):
+    """Evaluate the selected map with fixed extra parameters before adding noise."""
+    params = _closure_model_params(
+        closure_test_forward_map.extra_param_names, closure_test_extra_params_settings
     )
-    pdf_grid = pdf_grid_func(params)
-
-    return pdf_grid
+    if closure_test_forward_map.n_pdf_params:
+        pdf_params = _closure_model_params(
+            closure_test_forward_map.pdf_param_names, closure_test_model_settings or {}
+        )
+        params = jnp.concatenate((pdf_params, params))
+    predictions, _ = closure_test_forward_map(fast_kernel_arrays, params)
+    return predictions

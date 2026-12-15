@@ -14,7 +14,7 @@ from collections.abc import Mapping
 
 import jax
 import jax.numpy as jnp
-from colibri import commondata_utils
+from colibri import closure_test, commondata_utils
 from colibri import covmats as colibri_covmats
 from colibri import forward_map as colibri_forward_map
 from colibri import pdf_model as colibri_pdf_model
@@ -728,11 +728,12 @@ class colibriConfig(Config):
                 - name: Y
                   linear_combination: {Olq1: 1.51606, Oed: -6.0606}
         """
+        section = "smeft_settings"
         known_keys = {"backend", "parameters"}
         kdiff = settings.keys() - known_keys
         for k in kdiff:
             log.warning(
-                ConfigError(f"Key '{k}' in smeft_settings not known.", k, known_keys)
+                ConfigError(f"Key '{k}' in {section} not known.", k, known_keys)
             )
 
         backend = settings.get("backend", "simunet")
@@ -741,24 +742,28 @@ class colibriConfig(Config):
                 f"Unknown SMEFT backend '{backend}'.", backend, SMEFT_BACKENDS.keys()
             )
 
-        # Fit parameters
+        return {
+            "backend": backend,
+            "parameters": self._parse_extra_parameters(settings, section),
+        }
+
+    @staticmethod
+    def _parse_extra_parameters(settings, section):
         raw_parameters = settings.get("parameters")
-        if not raw_parameters:
-            raise ConfigError(
-                "smeft_settings must define a non-empty 'parameters' list."
-            )
+        if not isinstance(raw_parameters, list) or not raw_parameters:
+            raise ConfigError(f"{section} must define a non-empty 'parameters' list.")
 
         parameters = []
         for par in raw_parameters:
             if not isinstance(par, dict) or "name" not in par:
                 raise ConfigError(
-                    f"Each entry of smeft_settings 'parameters' must be a mapping with a 'name', got {par}."
+                    f"Each entry of {section} 'parameters' must be a mapping with a 'name', got {par}."
                 )
             par_keys = {"name", "linear_combination"}
             for k in par.keys() - par_keys:
                 log.warning(
                     ConfigError(
-                        f"Key '{k}' in smeft_settings parameter '{par['name']}' not known.",
+                        f"Key '{k}' in {section} parameter '{par['name']}' not known.",
                         k,
                         par_keys,
                     )
@@ -766,28 +771,24 @@ class colibriConfig(Config):
             linear_combination = par.get("linear_combination", {})
             if not isinstance(linear_combination, dict):
                 raise ConfigError(
-                    f"'linear_combination' of SMEFT parameter '{par['name']}' must be a mapping."
+                    f"'linear_combination' of parameter '{par['name']}' must be a mapping."
                 )
             name = str(par["name"])
-            parameters.append(
-                {
-                    "name": name,
-                    "linear_combination": {
-                        str(op): float(coeff)
-                        for op, coeff in (linear_combination or {name: 1.0}).items()
-                    },
-                }
-            )
+            parameter = {
+                "name": name,
+                "linear_combination": {
+                    str(op): float(coeff)
+                    for op, coeff in (linear_combination or {name: 1.0}).items()
+                },
+            }
+            parameters.append(parameter)
 
         names = [p["name"] for p in parameters]
         duplicates = {n for n in names if names.count(n) > 1}
         if duplicates:
-            raise ConfigError(f"Duplicate SMEFT parameter names: {sorted(duplicates)}")
+            raise ConfigError(f"Duplicate parameter names: {sorted(duplicates)}")
 
-        return {
-            "backend": backend,
-            "parameters": parameters,
-        }
+        return parameters
 
     @element_of("dataset_inputs")
     def parse_dataset_input(self, dataset: Mapping, allow_legacy_names: bool = True):
@@ -795,7 +796,7 @@ class colibriConfig(Config):
         As validphys' parse_dataset_input, plus the optional ``smeft_order`` key:
         the perturbative order of the SMEFT K-factors (e.g. ``EFT_LO`` or
         ``EFT_NLO`` for SIMUnet). Datasets with the key receive a SMEFT
-        correction when ``forward_map_type: smeft``; the others are SM only.
+        correction in SMEFT fits or contaminated closure tests.
 
         Example
         -------
@@ -821,7 +822,11 @@ class colibriConfig(Config):
         return dataset_input
 
     @explicit_node
-    def produce_forward_map(self, dataset_inputs, forward_map_type: str = "fktable"):
+    def produce_forward_map(
+        self,
+        dataset_inputs,
+        forward_map_type: str = "fktable",
+    ):
         """
         Produces the forward_map node in the reportengine dag, according to
         the ``forward_map_type`` runcard key:
@@ -845,9 +850,68 @@ class colibriConfig(Config):
             ["fktable", "smeft"],
         )
 
+    def parse_closure_test_extra_params_settings(self, settings):
+        """Read fixed values for the selected forward map's extra parameters."""
+        if not isinstance(settings, dict) or set(settings) != {"parameters"}:
+            raise ConfigError(
+                "closure_test_extra_params_settings accepts only 'parameters'."
+            )
+        entries = settings["parameters"]
+        if isinstance(entries, dict):
+            parameters = entries
+            entries = []
+            for name, spec in parameters.items():
+                if not isinstance(spec, dict):
+                    spec = {"value": spec}
+                if "name" in spec:
+                    raise ConfigError(f"Closure parameter '{name}' already has a name.")
+                entries.append({"name": name, **spec})
+        if not isinstance(entries, list) or not entries:
+            raise ConfigError(
+                "Provide a non-empty mapping of closure parameter values."
+            )
+
+        values = {}
+        definitions = []
+        for entry in entries:
+            if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+                raise ConfigError("Each closure parameter requires a name.")
+            name = entry["name"]
+            if type(entry.get("value")) not in (int, float):
+                raise ConfigError(
+                    f"Closure parameter '{name}' requires a numeric value."
+                )
+            values[name] = entry["value"]
+            definitions.append({k: v for k, v in entry.items() if k != "value"})
+
+        return {
+            "parameters": values,
+            "definitions": self._parse_extra_parameters(
+                {"parameters": definitions}, "closure_test_extra_params_settings"
+            ),
+        }
+
+    @explicit_node
+    def produce_closure_test_predictions(self, closure_test_extra_params_settings=None):
+        """Only request a forward map when injecting extra parameters."""
+        if closure_test_extra_params_settings is None:
+            return closure_test.closure_pdf_predictions
+        return closure_test.extra_params_closure_predictions
+
+    @explicit_node
+    def produce_closure_test_forward_map(
+        self, dataset_inputs, forward_map_type="fktable"
+    ):
+        """Build a separate map with the generating PDF and injected parameters."""
+        provider = self.produce_forward_map(dataset_inputs, forward_map_type).value
+        return colibri_forward_map.with_closure_pdf(provider)
+
     @explicit_node
     def produce_commondata_tuple(
-        self, closure_test_level=False, use_fitcommondata=False
+        self,
+        closure_test_level=False,
+        use_fitcommondata=False,
+        closure_test_extra_params_settings=None,
     ):
         """
         Produces a commondata tuple node in the reportengine dag
@@ -863,6 +927,10 @@ class colibriConfig(Config):
             )
 
         if closure_test_level is False:
+            if closure_test_extra_params_settings is not None:
+                raise ConfigError(
+                    "closure_test_extra_params_settings requires closure_test_level 0 or 1."
+                )
             return commondata_utils.experimental_commondata_tuple
         elif closure_test_level == 0:
             return commondata_utils.level_0_commondata_tuple

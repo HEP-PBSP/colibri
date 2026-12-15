@@ -76,6 +76,7 @@ Example - fixed PDF, fitting only extra parameters
 
 from __future__ import annotations
 
+import inspect
 from abc import ABC, abstractmethod
 from typing import Any, Callable
 
@@ -287,3 +288,31 @@ def smeft_forward_map(
         smeft_corrections=smeft_corrections,
         fk_tables=fast_kernel_arrays,
     )
+
+
+def with_closure_pdf(provider):
+    """Build a separate map using the closure PDF and, for SMEFT, injected responses.
+
+    Reportengine resolves inputs by argument name. Rename only the inputs
+    requested by this provider, leaving shared inputs such as FK tables alone.
+    """
+    closure_inputs = {
+        "pdf_model": "closure_test_pdf_model",
+        "smeft_corrections": "closure_test_smeft_corrections",
+    }
+    signature = inspect.signature(provider)
+
+    def closure_map(*args, **kwargs):
+        inputs = closure_map.__signature__.bind(*args, **kwargs).arguments
+        for name, closure_name in closure_inputs.items():
+            if closure_name in inputs:
+                inputs[name] = inputs.pop(closure_name)
+        return provider(**inputs)
+
+    closure_map.__signature__ = signature.replace(
+        parameters=[
+            param.replace(name=closure_inputs.get(param.name, param.name))
+            for param in signature.parameters.values()
+        ]
+    )
+    return closure_map

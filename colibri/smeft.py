@@ -195,7 +195,7 @@ def smeft_corrections(data, dataset_inputs, smeft_settings) -> SMEFTCorrections:
     orders = smeft_orders(dataset_inputs)
     if not orders:
         raise ValueError(
-            "forward_map_type is smeft, but no dataset has a SMEFT correction. "
+            "No dataset has a SMEFT correction. "
             "Add e.g. `smeft_order: EFT_NLO` to the relevant dataset_inputs entries."
         )
 
@@ -257,3 +257,14 @@ def smeft_corrections(data, dataset_inputs, smeft_settings) -> SMEFTCorrections:
         linear=linear,
         quadratic=quadratic,
     )
+
+
+def closure_test_smeft_corrections(
+    data, dataset_inputs, smeft_settings, closure_test_extra_params_settings
+):
+    """Compute responses for the injected operators using the fit's backend."""
+    injection_settings = {
+        "backend": smeft_settings["backend"],
+        "parameters": closure_test_extra_params_settings["definitions"],
+    }
+    return smeft_corrections(data, dataset_inputs, injection_settings)
