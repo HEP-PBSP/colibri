@@ -587,28 +587,55 @@ def test_smeft_forward_map_provider_fixed_pdf():
     assert_array_almost_equal(fm.sm_predictions, _sm_predictions())
 
 
-def test_closure_uses_custom_map_before_splitting_datasets():
-    from colibri.closure_test import contaminated_closure_predictions
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        {"offset": 2, "gain": 3},
+        [{"name": "offset", "value": 2}, {"name": "gain", "value": 3}],
+    ],
+)
+def test_closure_uses_custom_map_before_splitting_datasets(parameters):
+    from colibri.config import colibriConfig
+    from colibri.closure_test import extra_params_closure_predictions
     from colibri.commondata_utils import level_0_commondata_tuple
     from colibri.forward_map import with_closure_pdf
 
-    class OffsetMap(ForwardMap):
+    class AffineMap(ForwardMap):
         def __call__(self, fk_tables, params):
-            pdf = self.pdf_model.grid_values_func(None)([])
-            return pdf[0] + params[0], pdf
+            pdf = self.pdf_model.grid_values_func(None)(params[: self.n_pdf_params])
+            gain, offset = params[self.n_pdf_params :]
+            return gain * pdf[0] + offset, pdf
 
     def provider(pdf_model):
-        return OffsetMap(pdf_model, extra_param_names=["offset"])
+        return AffineMap(pdf_model, extra_param_names=["gain", "offset"])
 
-    fm = with_closure_pdf(provider)(jnp.array([[1.0, 3.0, 7.0]]))
+    model = Mock(param_names=["scale", "bias"])
+    model.grid_values_func.return_value = (
+        lambda p: p[0] * jnp.array([[0.0, 1.0, 3.0]]) + p[1]
+    )
+    fm = with_closure_pdf(provider)(model)
     data = Mock(datasets=[Mock(), Mock()])
     cds = (Mock(setname="A", ndata=2), Mock(setname="B", ndata=1))
     for ds, cd in zip(data.datasets, cds):
         ds.name = cd.setname
         cd.with_central_value.side_effect = lambda values: values
-    predictions = contaminated_closure_predictions(fm, (), {"offset": 2})
+    predictions = extra_params_closure_predictions(
+        fm,
+        (),
+        colibriConfig({}).parse_closure_test_extra_params_settings(
+            {"parameters": parameters}
+        ),
+        {"parameters": {"bias": 1, "scale": 2}},
+    )
     a, b = level_0_commondata_tuple(data, cds, predictions)
-    np.testing.assert_array_equal(a, [3, 5])
-    np.testing.assert_array_equal(b, [9])
-    with pytest.raises(ValueError, match="missing .*offset.*unknown .*other"):
-        contaminated_closure_predictions(fm, (), {"other": 2})
+    np.testing.assert_array_equal(a, [5, 11])
+    np.testing.assert_array_equal(b, [23])
+
+
+def test_closure_rejects_mismatched_extra_parameter_names():
+    from colibri.closure_test import extra_params_closure_predictions
+
+    fm = Mock(extra_param_names=["gain"])
+    settings = {"parameters": {"gian": 3}}
+    with pytest.raises(ValueError, match="Missing: .*gain.*unexpected: .*gian"):
+        extra_params_closure_predictions(fm, (), settings)

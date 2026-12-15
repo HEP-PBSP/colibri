@@ -90,3 +90,55 @@ top of the PDF:
 
 The runcard then selects it with ``forward_map_type: norm``, and ``norm``
 appears among the fit parameters.
+
+Generating closure data
+-----------------------
+
+The runcard's ``forward_map_type`` selects the forward map used to generate
+closure data with extra parameters. In ``closure_test_extra_params_settings``,
+set the fixed values of that map's extra parameters. The PDF parameters
+are configured separately.
+
+For example, ``forward_map_type: norm`` selects the map defined above.
+Setting its ``norm`` parameter to 1.05 increases the predictions from
+``closure_test_pdf`` by 5%:
+
+.. code-block:: yaml
+
+    closure_test_level: 0
+    forward_map_type: norm
+    closure_test_extra_params_settings:
+      parameters:
+        norm: 1.05
+
+The map receives the central closure PDF through its provider's
+``pdf_model`` argument.
+Level 1 adds noise after evaluating the map. Omit
+``closure_test_extra_params_settings`` for plain FK-table predictions.
+
+With ``forward_map_type: smeft``, the extra parameters are the Wilson
+coefficients injected into the closure data. Their names and operator
+combinations can differ from those fitted. The two maps share the backend
+selected in ``smeft_settings`` and the dataset orders. Each map computes its own
+operator responses. This example injects and fits both ``OtG`` and ``Y``.
+
+.. code-block:: yaml
+
+    forward_map_type: smeft
+    closure_test_extra_params_settings:
+      parameters:
+        OtG: 1.0
+        Y:
+          value: 0.1
+          linear_combination: {Olq1: 0.5, Oed: -1.0}
+
+    smeft_settings:
+      backend: simunet
+      parameters:
+        - {name: OtG}
+        - name: Y
+          linear_combination: {Olq1: 0.5, Oed: -1.0}
+
+Only fitted parameters need priors. The closure map uses only the operators
+listed in ``closure_test_extra_params_settings``. A numeric entry such as
+``OtG: 1.0`` selects the operator of that name.

@@ -257,3 +257,14 @@ def smeft_corrections(data, dataset_inputs, smeft_settings) -> SMEFTCorrections:
         linear=linear,
         quadratic=quadratic,
     )
+
+
+def closure_test_smeft_corrections(
+    data, dataset_inputs, smeft_settings, closure_test_extra_params_settings
+):
+    """Compute responses for the injected operators using the fit's backend."""
+    injection_settings = {
+        "backend": smeft_settings["backend"],
+        "parameters": closure_test_extra_params_settings["definitions"],
+    }
+    return smeft_corrections(data, dataset_inputs, injection_settings)

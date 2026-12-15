@@ -82,8 +82,6 @@ from typing import Any, Callable
 
 import jax.numpy as jnp
 
-from colibri.pdf_model import PDFModel
-
 
 class ForwardMap(ABC):
     """Abstract base class for forward maps.
@@ -292,41 +290,28 @@ def smeft_forward_map(
     )
 
 
-class _ClosurePDF(PDFModel):
-    """The closure PDF is already evaluated on FIT_XGRID."""
-
-    param_names = []
-
-    def __init__(self, grid):
-        self.grid = grid
-
-    def grid_values_func(self, xgrid):
-        return lambda params: self.grid
-
-
 def with_closure_pdf(provider):
-    """Ask reportengine for the closure grid instead of the fit PDF model.
+    """Build a separate map using the closure PDF and, for SMEFT, injected responses.
 
-    Preserve the selected provider's other dependencies, including any
-    map-specific settings, without constructing the fit model.
+    Reportengine resolves inputs by argument name. Rename only the inputs
+    requested by this provider, leaving shared inputs such as FK tables alone.
     """
-
+    closure_inputs = {
+        "pdf_model": "closure_test_pdf_model",
+        "smeft_corrections": "closure_test_smeft_corrections",
+    }
     signature = inspect.signature(provider)
-    if "pdf_model" not in signature.parameters:
-        return provider
 
     def closure_map(*args, **kwargs):
-        bound = closure_map.__signature__.bind(*args, **kwargs)
-        grid = bound.arguments.pop("closure_test_central_pdf_grid")
-        return provider(pdf_model=_ClosurePDF(grid), **bound.arguments)
+        inputs = closure_map.__signature__.bind(*args, **kwargs).arguments
+        for name, closure_name in closure_inputs.items():
+            if closure_name in inputs:
+                inputs[name] = inputs.pop(closure_name)
+        return provider(**inputs)
 
     closure_map.__signature__ = signature.replace(
         parameters=[
-            (
-                param.replace(name="closure_test_central_pdf_grid")
-                if param.name == "pdf_model"
-                else param
-            )
+            param.replace(name=closure_inputs.get(param.name, param.name))
             for param in signature.parameters.values()
         ]
     )

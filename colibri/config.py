@@ -742,8 +742,15 @@ class colibriConfig(Config):
                 f"Unknown SMEFT backend '{backend}'.", backend, SMEFT_BACKENDS.keys()
             )
 
+        return {
+            "backend": backend,
+            "parameters": self._parse_extra_parameters(settings, section),
+        }
+
+    @staticmethod
+    def _parse_extra_parameters(settings, section):
         raw_parameters = settings.get("parameters")
-        if not raw_parameters:
+        if not isinstance(raw_parameters, list) or not raw_parameters:
             raise ConfigError(f"{section} must define a non-empty 'parameters' list.")
 
         parameters = []
@@ -764,7 +771,7 @@ class colibriConfig(Config):
             linear_combination = par.get("linear_combination", {})
             if not isinstance(linear_combination, dict):
                 raise ConfigError(
-                    f"'linear_combination' of SMEFT parameter '{par['name']}' must be a mapping."
+                    f"'linear_combination' of parameter '{par['name']}' must be a mapping."
                 )
             name = str(par["name"])
             parameter = {
@@ -779,12 +786,9 @@ class colibriConfig(Config):
         names = [p["name"] for p in parameters]
         duplicates = {n for n in names if names.count(n) > 1}
         if duplicates:
-            raise ConfigError(f"Duplicate SMEFT parameter names: {sorted(duplicates)}")
+            raise ConfigError(f"Duplicate parameter names: {sorted(duplicates)}")
 
-        return {
-            "backend": backend,
-            "parameters": parameters,
-        }
+        return parameters
 
     @element_of("dataset_inputs")
     def parse_dataset_input(self, dataset: Mapping, allow_legacy_names: bool = True):
@@ -846,29 +850,59 @@ class colibriConfig(Config):
             ["fktable", "smeft"],
         )
 
-    def parse_closure_test_extra_params_setting(self, settings):
-        """Fixed extra parameter values keyed by forward map parameter name."""
-        if not isinstance(settings, dict):
-            raise ConfigError("closure_test_extra_params_setting must be a dictionary.")
-        for name, value in settings.items():
-            if not isinstance(name, str) or type(value) not in (int, float):
+    def parse_closure_test_extra_params_settings(self, settings):
+        """Read fixed values for the selected forward map's extra parameters."""
+        if not isinstance(settings, dict) or set(settings) != {"parameters"}:
+            raise ConfigError(
+                "closure_test_extra_params_settings accepts only 'parameters'."
+            )
+        entries = settings["parameters"]
+        if isinstance(entries, dict):
+            parameters = entries
+            entries = []
+            for name, spec in parameters.items():
+                if not isinstance(spec, dict):
+                    spec = {"value": spec}
+                if "name" in spec:
+                    raise ConfigError(f"Closure parameter '{name}' already has a name.")
+                entries.append({"name": name, **spec})
+        if not isinstance(entries, list) or not entries:
+            raise ConfigError(
+                "Provide a non-empty mapping of closure parameter values."
+            )
+
+        values = {}
+        definitions = []
+        for entry in entries:
+            if not isinstance(entry, dict) or not isinstance(entry.get("name"), str):
+                raise ConfigError("Each closure parameter requires a name.")
+            name = entry["name"]
+            if type(entry.get("value")) not in (int, float):
                 raise ConfigError(
-                    f"Expected a parameter name and numeric value, got {name}={value}."
+                    f"Closure parameter '{name}' requires a numeric value."
                 )
-        return settings
+            values[name] = entry["value"]
+            definitions.append({k: v for k, v in entry.items() if k != "value"})
+
+        return {
+            "parameters": values,
+            "definitions": self._parse_extra_parameters(
+                {"parameters": definitions}, "closure_test_extra_params_settings"
+            ),
+        }
 
     @explicit_node
-    def produce_closure_test_predictions(self, closure_test_extra_params_setting=None):
+    def produce_closure_test_predictions(self, closure_test_extra_params_settings=None):
         """Only request a forward map when injecting extra parameters."""
-        if closure_test_extra_params_setting is None:
+        if closure_test_extra_params_settings is None:
             return closure_test.closure_pdf_predictions
-        return closure_test.contaminated_closure_predictions
+        return closure_test.extra_params_closure_predictions
 
     @explicit_node
     def produce_closure_test_forward_map(
         self, dataset_inputs, forward_map_type="fktable"
     ):
-        """Bind the selected map to the closure PDF for contaminated data."""
+        """Build a separate map with the generating PDF and injected parameters."""
         provider = self.produce_forward_map(dataset_inputs, forward_map_type).value
         return colibri_forward_map.with_closure_pdf(provider)
 
@@ -877,7 +911,7 @@ class colibriConfig(Config):
         self,
         closure_test_level=False,
         use_fitcommondata=False,
-        closure_test_extra_params_setting=None,
+        closure_test_extra_params_settings=None,
     ):
         """
         Produces a commondata tuple node in the reportengine dag
@@ -893,9 +927,9 @@ class colibriConfig(Config):
             )
 
         if closure_test_level is False:
-            if closure_test_extra_params_setting is not None:
+            if closure_test_extra_params_settings is not None:
                 raise ConfigError(
-                    "closure_test_extra_params_setting requires closure_test_level 0 or 1."
+                    "closure_test_extra_params_settings requires closure_test_level 0 or 1."
                 )
             return commondata_utils.experimental_commondata_tuple
         elif closure_test_level == 0:
