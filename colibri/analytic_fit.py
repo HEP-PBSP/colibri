@@ -24,7 +24,6 @@ from colibri.export_results import (
 from colibri.bayes_prior import uniform_prior_bounds
 from colibri.checks import check_pdf_model_is_linear
 from colibri.utils import compute_determinants_of_principal_minors
-from colibri.external_loglikelihood import load_external_loglikelihoods
 
 import logging
 
@@ -88,13 +87,15 @@ def analytic_evidence_uniform_prior(sol_covmat, sol_mean, max_logl, a_vec, b_vec
     return log_evidence, log_occam_factor
 
 
-def _external_loglike_function(forward_map, fast_kernel_arrays, external_loglikelihood):
+def _external_loglike_function(
+    forward_map, fast_kernel_arrays, external_loglikelihoods
+):
     """Returns the sum of the external log-likelihood terms as a function of parameters."""
 
     def ext_loglike(params):
         preds, pdf = forward_map(fast_kernel_arrays, params)
         return sum(
-            (e.compute_loglikelihood(pdf, preds) for e in external_loglikelihood),
+            (e.compute_loglikelihood(pdf, preds) for e in external_loglikelihoods),
             jnp.array(0.0),
         )
 
@@ -128,8 +129,7 @@ def analytic_fit(
     analytic_settings,
     prior_settings,
     fast_kernel_arrays,
-    external_loglikelihood,
-    FIT_XGRID,
+    external_loglikelihoods,
     extra_prior_settings=None,
 ):
     """
@@ -161,13 +161,6 @@ def analytic_fit(
     extra_prior_settings: PriorSettings, optional
         Uniform prior of the extra parameters of the forward map.
     """
-    if external_loglikelihood:
-        external_loglikelihood = load_external_loglikelihoods(
-            external_loglikelihood,
-            available={
-                "FIT_XGRID": FIT_XGRID,
-            },
-        )
 
     # Ensure that the PDF model is linear before running the fit.
     log.info("Checking that the PDF model is linear...")
@@ -206,13 +199,9 @@ def analytic_fit(
     X_tilde = jlinalg.triangular_solve(L, X, left_side=True, lower=True)
 
     ext_loglike = None
-    if external_loglikelihood:
-        log.info(
-            "Including external likelihood term(s) in the analytic solution: %s",
-            [type(e).__name__ for e in external_loglikelihood],
-        )
+    if external_loglikelihoods:
         ext_loglike = _external_loglike_function(
-            forward_map, fast_kernel_arrays, external_loglikelihood
+            forward_map, fast_kernel_arrays, external_loglikelihoods
         )
         _, g, H = _quadratic_form(ext_loglike, len(parameters))
 
