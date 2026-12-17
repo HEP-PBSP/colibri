@@ -12,15 +12,21 @@ import jax.random
 import numpy as np
 import pytest
 
-from colibri.analytic_fit import AnalyticFit, analytic_fit, run_analytic_fit
+from colibri.analytic_fit import (
+    AnalyticFit,
+    analytic_fit,
+    run_analytic_fit,
+    _quadratic_form,
+)
 from colibri.core import PriorSettings
-from colibri.forward_map import FKTableForwardMap
+from colibri.forward_map import FKTableForwardMap, ForwardMap
 from colibri.tests.conftest import (
     MOCK_CENTRAL_COVMAT_INDEX,
     MOCK_PDF_MODEL,
     TEST_FK_ARRAYS,
     TEST_PRIOR_SETTINGS_UNIFORM,
     TEST_XGRID,
+    MOCK_EXTERNAL_LOGLIKELIHOOD,
 )
 
 analytic_settings = {
@@ -29,6 +35,17 @@ analytic_settings = {
     "n_posterior_samples": 10,
     "sampler_plot": False,
 }
+EXTERNAL_RUNCARD = {"MockExternalLikelihood": {"path": "unused.py"}}
+
+
+@pytest.fixture(autouse=True)
+def mock_loader():
+    """Replace the real loader by one returning the mock external terms."""
+    with patch(
+        "colibri.analytic_fit.load_external_loglikelihoods",
+        return_value=MOCK_EXTERNAL_LOGLIKELIHOOD,
+    ) as loader:
+        yield loader
 
 
 def test_analytic_fit_flat_direction():
@@ -52,6 +69,8 @@ def test_analytic_fit_flat_direction():
             analytic_settings,
             TEST_PRIOR_SETTINGS_UNIFORM,
             TEST_FK_ARRAYS,
+            EXTERNAL_RUNCARD,
+            FIT_XGRID=TEST_XGRID,
         )
 
 
@@ -78,6 +97,8 @@ def test_analytic_fit(caplog, monkeypatch):
         analytic_settings,
         TEST_PRIOR_SETTINGS_UNIFORM,
         TEST_FK_ARRAYS,
+        EXTERNAL_RUNCARD,
+        FIT_XGRID=TEST_XGRID,
     )
 
     assert isinstance(result, AnalyticFit)
@@ -98,6 +119,8 @@ def test_analytic_fit(caplog, monkeypatch):
             analytic_settings,
             TEST_PRIOR_SETTINGS_UNIFORM,
             TEST_FK_ARRAYS,
+            EXTERNAL_RUNCARD,
+            FIT_XGRID=TEST_XGRID,
         )
 
     # Check that an error message was logged, because the prior was not wide enough
@@ -139,6 +162,8 @@ def test_analytic_fit_different_priors(caplog, monkeypatch):
         analytic_settings,
         PRIOR_SETTINGS1,
         TEST_FK_ARRAYS,
+        EXTERNAL_RUNCARD,
+        FIT_XGRID=TEST_XGRID,
     )
 
     assert isinstance(result, AnalyticFit)
@@ -163,6 +188,8 @@ def test_analytic_fit_different_priors(caplog, monkeypatch):
         analytic_settings,
         PRIOR_SETTINGS2,
         TEST_FK_ARRAYS,
+        EXTERNAL_RUNCARD,
+        FIT_XGRID=TEST_XGRID,
     )
     assert isinstance(result, AnalyticFit)
 
@@ -181,6 +208,8 @@ def test_analytic_fit_different_priors(caplog, monkeypatch):
             analytic_settings,
             PRIOR_SETTINGS3,
             TEST_FK_ARRAYS,
+            EXTERNAL_RUNCARD,
+            FIT_XGRID=TEST_XGRID,
         )
     assert isinstance(result, AnalyticFit)
     assert "Using min-max prior" in caplog.text
@@ -275,8 +304,6 @@ def test_run_analytic_fit_with_sampler_plot(mock_plot_bayes_plots, tmp_path):
 # Forward map with extra parameters
 # ---------------------------------------------------------------------------
 
-from colibri.forward_map import ForwardMap
-
 
 class _LinearForwardMapWithExtra(ForwardMap):
     """Predictions (a, norm): one PDF parameter and one extra parameter."""
@@ -307,6 +334,8 @@ def _analytic_fit_with_extra(extra_prior_settings):
             prior_distribution_specs={"min_val": -10.0, "max_val": 10.0},
         ),
         TEST_FK_ARRAYS,
+        [],
+        FIT_XGRID=TEST_XGRID,
         extra_prior_settings=extra_prior_settings,
     )
 
@@ -328,3 +357,33 @@ def test_analytic_fit_extra_parameters_prior():
 def test_analytic_fit_extra_parameters_need_prior():
     with pytest.raises(ValueError, match="extra_prior_settings"):
         _analytic_fit_with_extra(None)
+
+
+class _QuarticExternal:
+    """Not quadratic in the PDF, so not usable in an analytic fit."""
+
+    def compute_loglikelihood(self, pdf, predictions=None):
+        return -jnp.sum(pdf**4)
+
+
+def test_quadratic_form_rejects_non_quadratic_term():
+    """_quadratic_form raises if the term is not quadratic in the parameters."""
+
+    def quartic(params):
+        return -jnp.sum(params**4)
+
+    with pytest.raises(ValueError, match="not quadratic"):
+        _quadratic_form(quartic, n_params=2)
+
+
+def test_quadratic_form_accepts_quadratic_term():
+    """A genuinely quadratic term returns the exact (c, g, H)."""
+
+    def quadratic(params):
+        return 1.5 + 2.0 * params[0] - 3.0 * jnp.sum(params**2)
+
+    c, g, H = _quadratic_form(quadratic, n_params=2)
+
+    np.testing.assert_allclose(c, 1.5)
+    np.testing.assert_allclose(g, [2.0, 0.0], atol=1e-12)
+    np.testing.assert_allclose(H, -6.0 * np.eye(2), atol=1e-12)
